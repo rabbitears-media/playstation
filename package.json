@@ -18,7 +18,7 @@
     "screenshots": "playwright test -c playwright.screenshots.config.ts"
   },
   "dependencies": {
-    "@rabbit-ears/core": "https://github.com/rabbitears-media/server/releases/download/v0.59.1/rabbit-ears-core-0.59.1.tgz",
+    "@rabbit-ears/core": "https://github.com/rabbitears-media/server/releases/download/v0.60.0/rabbit-ears-core-0.60.0.tgz",
     "@tanstack/react-query": "^5.108.7",
     "hls.js": "^1.6.15",
     "react": "^19.3.1",
