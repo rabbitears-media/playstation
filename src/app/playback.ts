@@ -4,9 +4,12 @@
 // player failure, or a stream that shows no frame within START_WINDOW_MS,
 // walks the server's plan, and a session the server ended starts again where
 // the player is. Text subtitles are the stream's sidecars, drawn as <track>s.
+// Skip Intro and Skip Credits follow the file's segments by the profile's
+// modes, as the web player does; this app has no Watch together.
 import { ApiError, ok, serverUrl, type Api, type Schemas } from "@rabbit-ears/core";
 import { watchState, type ViewerCtx } from "@rabbit-ears/core/data";
 import { language } from "@rabbit-ears/core/format";
+import { Skips, skipTo, type Segment, type SkipMode } from "@rabbit-ears/core/segments";
 import type { Lifecycle, Playback } from "../platform/platform";
 
 type Stream = Schemas["PlaybackStream"];
@@ -156,6 +159,10 @@ export interface PlayOptions {
   start: Omit<Start, "snapshot">;
   /** The device's name in "This title can’t play on this PlayStation." */
   device: string;
+  /** What the profile's player does in a segment of kind. */
+  skipMode(kind: Segment["kind"]): SkipMode;
+  /** The segment whose Skip control shows now, or none. */
+  segment(s: Segment | undefined): void;
   /** The title played to its end; its session has ended. */
   ended(): void;
   /** Nothing plays; message says why. */
@@ -171,6 +178,10 @@ export interface PlayOptions {
 export interface Playing {
   /** Ends the session at the player's position and releases the player. */
   close(): Promise<void>;
+  /** The viewer's own seek, to ms: a segment it lands in shows its Skip control, and auto leaves it. */
+  seek(ms: number): void;
+  /** Skips the segment whose Skip control shows. */
+  skipSegment(): void;
 }
 
 /** Plays o.start on o.video in a session of its own until closed. */
@@ -198,6 +209,11 @@ export function play(o: PlayOptions): Playing {
   const here = () => startMs ?? video.currentTime * 1000;
   const off = new AbortController();
   const on = (e: string, fn: () => void) => video.addEventListener(e, fn, { signal: off.signal });
+  // The item's files, read alongside the session's start; until then none has segments.
+  let files: Schemas["MediaFile"][] = [];
+  let skips: Skips | undefined;
+  let skipsFor: string | undefined;
+  let showing: Segment | undefined;
 
   const say = (e: unknown) => {
     if (closed) return;
@@ -286,10 +302,37 @@ export function play(o: PlayOptions): Playing {
     busy = false;
   }
 
+  const fileOf = () => files.find((f) => f.id === s.stream?.mediaFileId);
+  const durationMs = () =>
+    Number.isFinite(video.duration) ? video.duration * 1000 : (fileOf()?.durationMs ?? 0);
+  // One Skips per file, so a plan that moves to another file follows that file's segments.
+  const skipsNow = () => {
+    const id = s.stream?.mediaFileId;
+    if (!skips || skipsFor !== id) {
+      skips = new Skips(fileOf()?.segments ?? [], o.skipMode, () => false);
+      skipsFor = id;
+    }
+    return skips;
+  };
+  const show = (seg: Segment | undefined) => {
+    if (seg?.id === showing?.id) return;
+    showing = seg;
+    o.segment(seg);
+  };
+  const skipSegment = (seg: Segment) => (video.currentTime = skipTo(seg, durationMs()) / 1000);
+  const atSegment = () => {
+    // The element reads 0 until it has moved to where the stream starts.
+    if (closed || finished || startMs !== undefined) return;
+    const { show: shown, skip } = skipsNow().at(video.currentTime * 1000, durationMs());
+    show(shown);
+    if (skip) skipSegment(skip);
+  };
+
   const moved = () => video.currentTime > 0 && (startMs = undefined);
   on("loadeddata", () => clearTimeout(startTimer));
   on("timeupdate", moved);
   on("seeked", moved);
+  on("timeupdate", atSegment);
   // A pause is reported once, as it pauses, so the watch state stays still while paused.
   on("pause", () => {
     if (busy || closed || finished || video.ended) return;
@@ -307,6 +350,7 @@ export function play(o: PlayOptions): Playing {
   on("ended", async () => {
     if (closed || finished) return;
     finished = true;
+    show(undefined);
     clearInterval(timer);
     const at = Number.isFinite(video.duration) ? video.duration * 1000 : here();
     await s.end(at).catch(() => {});
@@ -337,6 +381,20 @@ export function play(o: PlayOptions): Playing {
   const unclose = o.onClose(() => void close(true));
 
   s.start().then(restarted, say);
+  o.api
+    .GET("/media-files", { params: { query: { itemId: o.start.itemId } } })
+    .then(({ data }) => {
+      files = data?.items ?? [];
+      skips = undefined;
+    })
+    .catch(() => {});
 
-  return { close: () => close(false) };
+  return {
+    close: () => close(false),
+    seek: (ms) => {
+      skipsNow().seeked(ms);
+      video.currentTime = ms / 1000;
+    },
+    skipSegment: () => showing && skipSegment(showing),
+  };
 }

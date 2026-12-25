@@ -99,6 +99,13 @@
   background: var(--accent);
 }
 
+/* Over the bar's right end, clear of the controls as they fade. */
+.player-skip {
+  position: absolute;
+  right: var(--gutter);
+  bottom: 200px;
+}
+
 .player-card {
   display: flex;
   flex-direction: column;

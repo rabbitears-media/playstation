@@ -8,6 +8,7 @@
       "Who's watching picks the profile to browse as.",
       "Home, TV and Movies list your libraries, and every movie, show, season and episode has its own page.",
       "Play starts a title, or resumes it where you left off.",
+      "The player offers Skip Intro and Skip Credits during a title's intro and credits once the server has found them, or skips them by itself as the profile is set to. Skipping credits that run to the end goes on to what's up next.",
       "Search finds titles across your libraries, and plays the one you pick on its own."
     ]
   }

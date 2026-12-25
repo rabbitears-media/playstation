@@ -93,6 +93,8 @@ function setup(server: FakeServer, over: Partial<PlayOptions> = {}) {
     video: v,
     start: { profileId: ADULT, itemId: ITEM, positionMs: startAt("resume") },
     device: "PlayStation",
+    skipMode: () => "button",
+    segment: () => {},
     ended,
     failed,
     onHide: (fn) => {
@@ -211,10 +213,11 @@ describe("play", () => {
     await settle();
     expect(ended).toHaveBeenCalledOnce();
     await playing.close();
-    expect(server.keys().filter((k) => k !== "POST /playback/sessions")).toEqual([
+    expect(server.keys().filter((k) => k.startsWith("PUT") || k.startsWith("DELETE"))).toEqual([
       `DELETE /playback/sessions/${S1}`,
     ]);
-    expect(server.sent[1].query.get("positionMs")).toBe("1500000");
+    const end = server.sent.find((s) => s.key === `DELETE /playback/sessions/${S1}`)!;
+    expect(end.query.get("positionMs")).toBe("1500000");
   });
 
   it("ends a session that started after the player closed, unplayed", async () => {
@@ -225,7 +228,10 @@ describe("play", () => {
     await playing.close();
     await settle();
     expect(loads).toEqual([]);
-    expect(server.keys()).toEqual(["POST /playback/sessions", `DELETE /playback/sessions/${S1}`]);
+    expect(server.keys().filter((k) => k.includes("/playback/"))).toEqual([
+      "POST /playback/sessions",
+      `DELETE /playback/sessions/${S1}`,
+    ]);
   });
 
   it("says why when the server refuses to start", async () => {

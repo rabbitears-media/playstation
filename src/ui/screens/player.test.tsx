@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADULT, FakeServer, json, none, testModel } from "../../app/test-server";
+import { account, ADULT, FakeServer, json, me, none, testModel } from "../../app/test-server";
 import type { Action, Input } from "../../platform/platform";
 import { InputProvider } from "../input";
 import { ModelContext } from "../model-context";
@@ -16,10 +16,12 @@ const PL = "90000000-0000-4000-8000-000000000001";
 const S1 = "50000000-0000-4000-8000-000000000001";
 const S2 = "50000000-0000-4000-8000-000000000002";
 
-const stream = (sessionId: string) =>
+const FILE = "f0000000-0000-4000-8000-000000000001";
+
+const stream = (sessionId: string, positionMs = 0) =>
   ({
     sessionId,
-    mediaFileId: "f0000000-0000-4000-8000-000000000001",
+    mediaFileId: FILE,
     entry: {
       position: 0,
       verdict: "direct_play",
@@ -30,7 +32,7 @@ const stream = (sessionId: string) =>
     },
     streamUrl: `/api/v2/streams/${sessionId}/0/file`,
     streamKind: "file",
-    positionMs: 0,
+    positionMs,
     negotiated: { verdict: "direct_play", width: 1920, height: 1080, bitrate: 8_000_000 },
     rungs: [],
     sidecars: [],
@@ -44,8 +46,8 @@ function Pushed({ params }: { params: Params }) {
   return top ? <Player params={top.params} /> : <div data-testid="left" />;
 }
 
-function show(server: FakeServer, params: Params) {
-  const model = testModel(server, "token");
+function show(server: FakeServer, params: Params, profile: Partial<Schemas["Account"]> = {}) {
+  const model = testModel(server, "token", me([account(ADULT, "Ana", profile)]));
   model.chooseProfile(ADULT);
   model.platform.playback = { snapshot: async () => ({}) as never, load: () => () => {} };
   let listener: ((a: Action) => void) | undefined;
@@ -69,6 +71,34 @@ function end() {
   const v = screen.getByTestId("player").querySelector("video")!;
   Object.defineProperty(v, "duration", { value: 1500, configurable: true });
   act(() => void v.dispatchEvent(new Event("ended")));
+}
+
+/**
+ * The element's playhead as a browser moves it: a seek tells of it, and reaching the end ends
+ * playback. to plays on to s.
+ */
+function playhead(length = 1000) {
+  const v = screen.getByTestId("player").querySelector("video")!;
+  let now = 0;
+  Object.defineProperty(v, "currentTime", {
+    configurable: true,
+    get: () => now,
+    set: (t: number) => {
+      now = t;
+      for (const e of ["seeked", "timeupdate", ...(t >= length ? ["ended"] : [])])
+        v.dispatchEvent(new Event(e));
+    },
+  });
+  Object.defineProperty(v, "duration", { configurable: true, get: () => length });
+  Object.defineProperty(v, "ended", { configurable: true, get: () => now >= length });
+  return {
+    at: () => now,
+    to: (t: number) =>
+      act(() => {
+        now = t;
+        v.dispatchEvent(new Event("timeupdate"));
+      }),
+  };
 }
 
 const started = (server: FakeServer, n = 1) =>
@@ -155,5 +185,155 @@ describe("Player", () => {
       expect.objectContaining({ itemId: NEXT, positionMs: 0, playlistId: PL, index: 4 }),
     ]);
     expect(starts[0].body).not.toHaveProperty("positionMs");
+  });
+});
+
+describe("Skip Intro and Skip Credits", () => {
+  const segment = (n: number, kind: "intro" | "credits", startMs: number, endMs: number) => ({
+    id: `60000000-0000-4000-8000-00000000000${n}`,
+    kind,
+    startMs,
+    endMs,
+    source: "audio" as const,
+  });
+  // The file in play runs 1000 s: its intro from 5 s to 60 s, its credits from 900 s to 940 s.
+  const both = [segment(0, "intro", 5_000, 60_000), segment(1, "credits", 900_000, 940_000)];
+  /** The file in play; with segments, the server's skip setting is on. */
+  const file = (segments?: unknown[]) => ({
+    id: FILE,
+    path: "/media/x.mkv",
+    sizeBytes: 1,
+    fileModifiedAt: "2026-12-01T00:00:00Z",
+    durationMs: 1_000_000,
+    tracks: [],
+    chapters: [],
+    createdAt: "2026-12-01T00:00:00Z",
+    modifiedAt: "2026-12-01T00:00:00Z",
+    ...(segments ? { segments } : {}),
+  });
+  const skipControl = () => screen.queryByRole("button", { name: /^Skip (Intro|Credits)$/ });
+
+  async function playing(
+    profile: Partial<Schemas["Account"]>,
+    segments: unknown[] | null = both,
+    positionMs = 0,
+    server = new FakeServer(),
+  ) {
+    server
+      .on("POST /playback/sessions", json(stream(S1, positionMs), 201))
+      .on(`DELETE /playback/sessions/${S1}`, none())
+      .on("GET /media-files", { items: [file(segments ?? undefined)] });
+    const shown = show(server, { id: ITEM, from: "start" }, profile);
+    await started(server);
+    await waitFor(() => expect(server.keys()).toContain("GET /media-files"));
+    // The page of files is read a beat after it is asked for.
+    await act(() => new Promise((r) => setTimeout(r, 10)));
+    const p = playhead();
+    const v = screen.getByTestId("player").querySelector("video")!;
+    act(() => void v.dispatchEvent(new Event("loadeddata")));
+    return { ...shown, p };
+  }
+
+  it("shows Skip Intro and Skip Credits only inside each, focused, and OK lands at its end", async () => {
+    const { p, send } = await playing({});
+    p.to(4.9);
+    expect(skipControl()).toBeNull();
+    p.to(5);
+    expect(skipControl()!.textContent).toBe("Skip Intro");
+    expect(document.activeElement).toBe(skipControl());
+    p.to(59.9);
+    send("select");
+    expect(p.at()).toBe(60);
+    expect(skipControl()).toBeNull();
+    p.to(900);
+    expect(skipControl()!.textContent).toBe("Skip Credits");
+    expect(document.activeElement).toBe(skipControl());
+    send("select");
+    expect(p.at()).toBe(940);
+  });
+
+  it("leaves Play/Pause and the skips to the player while Skip shows", async () => {
+    const { p, send } = await playing({});
+    const v = screen.getByTestId("player").querySelector("video")!;
+    Object.defineProperty(v, "paused", { configurable: true, get: () => false });
+    p.to(10);
+    send("playPause");
+    expect(v.pause).toHaveBeenCalled();
+    expect(skipControl()).not.toBeNull();
+    send("right");
+    await waitFor(() => expect(p.at()).toBe(20));
+    expect(skipControl()!.textContent).toBe("Skip Intro");
+  });
+
+  it("shows nothing for a kind that is off, nor for a file without segments", async () => {
+    const { p } = await playing({ introSkip: "off" });
+    p.to(10);
+    expect(skipControl()).toBeNull();
+    p.to(910);
+    expect(skipControl()!.textContent).toBe("Skip Credits");
+    cleanup();
+
+    const { p: q } = await playing({}, null);
+    q.to(10);
+    q.to(910);
+    expect(skipControl()).toBeNull();
+  });
+
+  it("skips by auto once play reaches it, but shows Skip where the viewer seeked in", async () => {
+    const { p, send } = await playing({ introSkip: "auto", creditsSkip: "auto" });
+    p.to(1);
+    send("right");
+    await waitFor(() => expect(p.at()).toBe(11));
+    expect(skipControl()!.textContent).toBe("Skip Intro");
+    p.to(12);
+    expect(p.at()).toBe(12);
+    p.to(899);
+    p.to(900.25);
+    expect(p.at()).toBe(940);
+    expect(skipControl()).toBeNull();
+    send("left");
+    await waitFor(() => expect(p.at()).toBe(930));
+    expect(skipControl()!.textContent).toBe("Skip Credits");
+    p.to(931);
+    expect(p.at()).toBe(931);
+  });
+
+  it("skips by auto an intro play starts in, as on resuming there", async () => {
+    const { p } = await playing({ introSkip: "auto" }, [segment(0, "intro", 0, 60_000)], 20_000);
+    // The element reads 0 until it has moved to where the stream was attached.
+    p.to(0);
+    expect(p.at()).toBe(0);
+    p.to(20);
+    expect(p.at()).toBe(60);
+  });
+
+  it("ends playback on skipping credits that end within 5 s of the end, so Up next follows", async () => {
+    const server = new FakeServer().on(`GET /profiles/${ADULT}/up-next/${ITEM}`, {
+      itemId: NEXT,
+      kind: "movie",
+      title: "T22",
+    });
+    const { p, send } = await playing({}, [segment(1, "credits", 900_000, 996_000)], 0, server);
+    p.to(950);
+    send("select");
+    expect(p.at()).toBe(1000);
+    expect(await screen.findByText("Next up: T22")).toBeTruthy();
+    expect(skipControl()).toBeNull();
+    expect(server.keys()).toContain(`DELETE /playback/sessions/${S1}`);
+  });
+
+  it("lets Skip Credits go at the end, where the element runs a little short of the credits", async () => {
+    await playing({}, [segment(1, "credits", 900_000, 1_000_000)]);
+    const short = playhead(999.99);
+    short.to(950);
+    expect(skipControl()!.textContent).toBe("Skip Credits");
+    short.to(999.99);
+    expect(skipControl()).toBeNull();
+    // The last timeupdate can come before the end.
+    short.to(999.9);
+    expect(skipControl()).not.toBeNull();
+    const v = screen.getByTestId("player").querySelector("video")!;
+    act(() => void v.dispatchEvent(new Event("ended")));
+    expect(skipControl()).toBeNull();
   });
 });
