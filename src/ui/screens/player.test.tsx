@@ -99,6 +99,25 @@ describe("Player", () => {
     expect(end.query.get("positionMs")).toBe("0");
   });
 
+  it("resumes in the edition the resume position belongs to", async () => {
+    const ED = "e1000000-0000-4000-8000-000000000002";
+    const server = new FakeServer()
+      .on("POST /playback/sessions", json(stream(S1), 201))
+      .on(`GET /profiles/${ADULT}/watch-state/${ITEM}`, {
+        itemId: ITEM,
+        positionMs: 600_000,
+        editionId: ED,
+        watched: false,
+        playCount: 0,
+        changedAt: "2026-12-01T00:00:00Z",
+      });
+    show(server, { id: ITEM, from: "resume" });
+    await started(server);
+    const start = server.sent.find((s) => s.key === "POST /playback/sessions")!;
+    expect(start.body).toMatchObject({ itemId: ITEM, editionId: ED });
+    expect(start.body).not.toHaveProperty("positionMs");
+  });
+
   it("asks for no Up next after a title played alone, and leaves at its end", async () => {
     const server = new FakeServer()
       .on("POST /playback/sessions", json(stream(S1), 201))

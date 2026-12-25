@@ -1,7 +1,14 @@
 import type { Schemas } from "@rabbit-ears/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Playback } from "../platform/platform";
-import { play, REPORT_MS, START_WINDOW_MS, startAt, type PlayOptions } from "./playback";
+import {
+  editionFor,
+  play,
+  REPORT_MS,
+  START_WINDOW_MS,
+  startAt,
+  type PlayOptions,
+} from "./playback";
 import { ADULT, BASE, FakeServer, failure, json, none, testModel } from "./test-server";
 
 const ITEM = "c0000000-0000-4000-8000-000000000001";
@@ -78,6 +85,7 @@ function setup(server: FakeServer, over: Partial<PlayOptions> = {}) {
   const ended = vi.fn();
   const failed = vi.fn();
   const hide = { fn: () => {}, unsubscribed: false };
+  const shut = { fn: () => {}, unsubscribed: false };
   const playing = play({
     api: model.api,
     base: BASE,
@@ -91,10 +99,14 @@ function setup(server: FakeServer, over: Partial<PlayOptions> = {}) {
       hide.fn = fn;
       return () => void (hide.unsubscribed = true);
     },
+    onClose: (fn) => {
+      shut.fn = fn;
+      return () => void (shut.unsubscribed = true);
+    },
     fetch: server.fetch,
     ...over,
   });
-  return { v, state, loads, released, ended, failed, playing, hide };
+  return { v, state, loads, released, ended, failed, playing, hide, shut };
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -373,5 +385,95 @@ describe("play's recovery, subtitles and containers", () => {
       { profileId: ADULT, itemId: ITEM, positionMs: 0, playlistId: PL, index: 3, snapshot: snap },
       { profileId: ADULT, itemId: ITEM, positionMs: 0, collectionId: PL, snapshot: snap },
     ]);
+  });
+});
+
+describe("play's editions, outages and closing", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const ED = "e1000000-0000-4000-8000-000000000001";
+
+  it("asks for the edition it is given", async () => {
+    const server = new FakeServer().on("POST /playback/sessions", json(stream(S1), 201));
+    setup(server, { start: { profileId: ADULT, itemId: ITEM, editionId: ED } });
+    await settle();
+    expect(bodies(server, "POST /playback/sessions")[0]).toMatchObject({ editionId: ED });
+  });
+
+  it("leaves the error card alone once a failure it could not report ends there", async () => {
+    const server = new FakeServer()
+      .on("POST /playback/sessions", json(stream(S1), 201))
+      .on(`POST /playback/sessions/${S1}/events`, new TypeError("Failed to fetch"));
+    const { loads, failed } = setup(server);
+    await settle();
+    await vi.advanceTimersByTimeAsync(START_WINDOW_MS / 2);
+    loads[0].failed("hls: networkError manifestLoadError");
+    await settle();
+    expect(failed).toHaveBeenCalledWith("Failed to fetch");
+    await vi.advanceTimersByTimeAsync(2 * START_WINDOW_MS);
+    expect(bodies(server, `POST /playback/sessions/${S1}/events`)).toHaveLength(1);
+    expect(loads).toHaveLength(1);
+  });
+
+  it("ends the session where it is, outliving the page, as the app closes", async () => {
+    const kept: string[] = [];
+    const server = new FakeServer()
+      .on("POST /playback/sessions", json(stream(S1), 201))
+      .on(`DELETE /playback/sessions/${S1}`, none());
+    const inner = server.fetch;
+    server.fetch = (req) => {
+      if (req.keepalive) kept.push(req.method);
+      return inner(req);
+    };
+    const { state, shut, released, playing } = setup(server);
+    await settle();
+    state.currentTime = 33;
+    shut.fn();
+    await settle();
+    expect(kept).toEqual(["DELETE"]);
+    expect(server.sent.at(-1)!.query.get("positionMs")).toBe("33000");
+    expect(released).toHaveBeenCalledOnce();
+    expect(shut.unsubscribed).toBe(true);
+    await playing.close();
+    expect(server.keys().filter((k) => k.startsWith("DELETE"))).toHaveLength(1);
+  });
+});
+
+describe("editionFor", () => {
+  const ED = "e1000000-0000-4000-8000-000000000001";
+  const ED2 = "e1000000-0000-4000-8000-000000000002";
+  const STATE = `GET /profiles/${ADULT}/watch-state/${ITEM}`;
+  const viewer = (server: FakeServer) => {
+    const model = testModel(server, "token");
+    model.chooseProfile(ADULT);
+    return model.viewer;
+  };
+  const state = {
+    itemId: ITEM,
+    positionMs: 600_000,
+    editionId: ED2,
+    watched: false,
+    playCount: 0,
+    changedAt: "2026-12-01T00:00:00Z",
+  };
+
+  it("resumes in the edition the resume position belongs to", async () => {
+    const server = new FakeServer().on(STATE, state);
+    expect(await editionFor(viewer(server), ITEM, "resume", undefined)).toBe(ED2);
+  });
+
+  it("takes the edition it is given, and the default from the start, without asking", async () => {
+    const server = new FakeServer().on(STATE, state);
+    expect(await editionFor(viewer(server), ITEM, "resume", ED)).toBe(ED);
+    expect(await editionFor(viewer(server), ITEM, "start", undefined)).toBeUndefined();
+    expect(await editionFor(viewer(server), ITEM, "start", ED)).toBe(ED);
+    expect(server.sent).toEqual([]);
+  });
+
+  it("plays the default when the profile has no watch state or the server cannot say", async () => {
+    expect(await editionFor(viewer(new FakeServer()), ITEM, "resume", undefined)).toBeUndefined();
+    const down = new FakeServer().on(STATE, new TypeError("Failed to fetch"));
+    expect(await editionFor(viewer(down), ITEM, "resume", undefined)).toBeUndefined();
   });
 });

@@ -58,6 +58,10 @@ export function browserPlatform(): Platform {
           window.removeEventListener("pagehide", fn);
         };
       },
+      onClose: (fn) => {
+        window.addEventListener("pagehide", fn);
+        return () => window.removeEventListener("pagehide", fn);
+      },
     },
   };
 }

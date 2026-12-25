@@ -49,5 +49,12 @@ describe("nextParams", () => {
       collection: PL,
     });
     expect(nextParams(next, {})).toEqual({ id: EP2, from: "start" });
+    expect(nextParams({ ...next, editionId: PL, index: 2 }, { playlistId: PL })).toEqual({
+      id: EP2,
+      from: "start",
+      edition: PL,
+      playlist: PL,
+      n: "2",
+    });
   });
 });

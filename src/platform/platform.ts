@@ -42,6 +42,8 @@ export interface Lifecycle {
   exit(): void;
   /** Calls fn when the app goes to the background; returns the unsubscribe. */
   onHide(fn: () => void): () => void;
+  /** Calls fn when the app is closing, as a page does at pagehide; returns the unsubscribe. */
+  onClose(fn: () => void): () => void;
 }
 
 export interface Platform {

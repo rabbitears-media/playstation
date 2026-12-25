@@ -10,7 +10,7 @@ import { epCode, epTitle, setAutoplay, title } from "@rabbit-ears/core/data";
 import { clock, join } from "@rabbit-ears/core/format";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { play, startAt } from "../../app/playback";
+import { editionFor, play, startAt, type Playing } from "../../app/playback";
 import {
   COUNTDOWN_SECONDS,
   nextParams,
@@ -59,7 +59,7 @@ function PlayerScreen({ params }: { params: Params }) {
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const profile = me?.profiles.find((p) => p.id === profileId);
-  const { id, from, alone, playlist, n, collection } = params;
+  const { id, from, alone, playlist, n, collection, edition } = params;
   const { pop, replace } = nav;
 
   const item = useQuery({
@@ -71,22 +71,33 @@ function PlayerScreen({ params }: { params: Params }) {
     const v = video.current!;
     let left = false;
     const where = containerOf(playlist, n, collection);
-    const playing = play({
-      api: model.api,
-      base: server!.base,
-      playback: model.platform.playback,
-      video: v,
-      start: { profileId: profileId!, itemId: id, positionMs: startAt(from), ...where },
-      device: model.platform.deviceName,
-      ended: async () => {
-        const up = await nextUp(model.viewer, id, alone === "1", where);
-        if (left) return;
-        if (up) setNext(up);
-        else pop();
-      },
-      failed: setError,
-      onHide: model.platform.lifecycle.onHide,
-      fetch: model.platform.fetch,
+    let playing: Playing | undefined;
+    void editionFor(model.viewer, id, from, edition).then((editionId) => {
+      if (left) return;
+      playing = play({
+        api: model.api,
+        base: server!.base,
+        playback: model.platform.playback,
+        video: v,
+        start: {
+          profileId: profileId!,
+          itemId: id,
+          positionMs: startAt(from),
+          editionId,
+          ...where,
+        },
+        device: model.platform.deviceName,
+        ended: async () => {
+          const up = await nextUp(model.viewer, id, alone === "1", where);
+          if (left) return;
+          if (up) setNext(up);
+          else pop();
+        },
+        failed: setError,
+        onHide: model.platform.lifecycle.onHide,
+        onClose: model.platform.lifecycle.onClose,
+        fetch: model.platform.fetch,
+      });
     });
     const paint = () =>
       setPos({
@@ -124,11 +135,11 @@ function PlayerScreen({ params }: { params: Params }) {
       clearTimeout(idle.current);
       clearTimeout(settle.current);
       // Watched marks refresh once the server has the final position; artwork stays as it is.
-      void playing
-        .close()
-        .finally(() => queries.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "art" }));
+      void Promise.resolve(playing?.close()).finally(() =>
+        queries.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "art" }),
+      );
     };
-  }, [model, server, profileId, id, from, alone, playlist, n, collection, pop, queries]);
+  }, [model, server, profileId, id, from, alone, playlist, n, collection, edition, pop, queries]);
 
   // A card takes focus as it shows.
   useEffect(() => {

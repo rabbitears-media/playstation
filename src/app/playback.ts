@@ -5,6 +5,7 @@
 // walks the server's plan, and a session the server ended starts again where
 // the player is. Text subtitles are the stream's sidecars, drawn as <track>s.
 import { ApiError, ok, serverUrl, type Api, type Schemas } from "@rabbit-ears/core";
+import { watchState, type ViewerCtx } from "@rabbit-ears/core/data";
 import { language } from "@rabbit-ears/core/format";
 import type { Lifecycle, Playback } from "../platform/platform";
 
@@ -20,6 +21,20 @@ const whole = (ms: number) => Math.max(0, Math.round(ms));
 /** The start position a play asks for: none resumes from the profile's watch state. */
 export const startAt = (from: string | undefined) => (from === "resume" ? undefined : 0);
 
+/**
+ * The edition a play asks for: edition when given, else, resuming, the one the profile's resume
+ * position belongs to, since the server resumes only in that edition; undefined plays the default.
+ */
+export async function editionFor(
+  ctx: ViewerCtx,
+  itemId: string,
+  from: string | undefined,
+  edition: string | undefined,
+): Promise<string | undefined> {
+  if (edition || from !== "resume") return edition;
+  return (await watchState(ctx, itemId).catch(() => undefined))?.editionId;
+}
+
 /** SRT to WebVTT, since <track> reads only the latter. */
 export const srtToVtt = (srt: string) =>
   "WEBVTT\n\n" + srt.replace(/\r/g, "").replace(/(\d\d:\d\d:\d\d),(\d{3})/g, "$1.$2");
@@ -29,6 +44,8 @@ export interface Start {
   itemId: string;
   /** Absent resumes from the profile's watch state. */
   positionMs?: number;
+  /** Absent plays the default edition. */
+  editionId?: string;
   /** A playlist the item plays from, with index, its play-order row; this moves its progress. */
   playlistId?: string;
   index?: number;
@@ -53,6 +70,7 @@ export class PlaybackSession {
         body: {
           profileId: this.o.profileId,
           itemId: this.o.itemId,
+          editionId: this.o.editionId,
           positionMs,
           playlistId: this.o.playlistId,
           index: this.o.playlistId ? this.o.index : undefined,
@@ -116,13 +134,15 @@ export class PlaybackSession {
     return { action: "restart", stream: await this.start(whole(positionMs)) };
   }
 
-  async end(positionMs?: number) {
+  /** keepalive outlives the page. */
+  async end(positionMs?: number, keepalive = false) {
     if (!this.stream) return;
     await this.api.DELETE("/playback/sessions/{sessionId}", {
       params: {
         path: { sessionId: this.stream.sessionId },
         query: positionMs === undefined ? {} : { positionMs: whole(positionMs) },
       },
+      keepalive,
     });
   }
 }
@@ -142,6 +162,8 @@ export interface PlayOptions {
   failed(message: string): void;
   /** The app going to the background, when the position is reported. */
   onHide: Lifecycle["onHide"];
+  /** The app closing, when the session ends. */
+  onClose: Lifecycle["onClose"];
   /** Reads the sidecars; the global fetch when absent. */
   fetch?: (req: Request) => Promise<Response>;
 }
@@ -250,6 +272,8 @@ export function play(o: PlayOptions): Playing {
   const restarted = (stream: Stream) => (closed ? void s.end().catch(() => {}) : attach(stream));
 
   async function fail(reason: string) {
+    // Whatever this failure comes to, the start window that may have raised it is over.
+    clearTimeout(startTimer);
     if (busy || closed || finished) return;
     busy = true;
     try {
@@ -298,19 +322,21 @@ export function play(o: PlayOptions): Playing {
       void s.position(here(), video.paused, true).catch(() => {});
   });
 
+  async function close(keepalive: boolean) {
+    if (closed) return;
+    closed = true;
+    clearInterval(timer);
+    off.abort();
+    unhide();
+    unclose();
+    const at = here();
+    video.pause();
+    unload();
+    if (!finished) await s.end(at, keepalive).catch(() => {});
+  }
+  const unclose = o.onClose(() => void close(true));
+
   s.start().then(restarted, say);
 
-  return {
-    async close() {
-      if (closed) return;
-      closed = true;
-      clearInterval(timer);
-      off.abort();
-      unhide();
-      const at = here();
-      video.pause();
-      unload();
-      if (!finished) await s.end(at).catch(() => {});
-    },
-  };
+  return { close: () => close(false) };
 }

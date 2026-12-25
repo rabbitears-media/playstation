@@ -24,9 +24,13 @@ export const nextUp = (
 ): Promise<Next | undefined> =>
   alone ? Promise.resolve(undefined) : upNext(ctx, itemId, from).catch(() => undefined);
 
-/** The player route's params for next, from the start, in the container it plays in. */
+/** The player route's params for next, from the start, in its edition and the container it plays in. */
 export function nextParams(next: Next, from: Container): Record<string, string> {
-  const params = { id: next.itemId, from: "start" };
+  const params = {
+    id: next.itemId,
+    from: "start",
+    ...(next.editionId ? { edition: next.editionId } : {}),
+  };
   if (from.playlistId && next.index !== undefined)
     return { ...params, playlist: from.playlistId, n: String(next.index) };
   return next.collectionId ? { ...params, collection: next.collectionId } : params;

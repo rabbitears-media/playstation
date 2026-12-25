@@ -131,7 +131,7 @@ export function testPlatform(fetch: Platform["fetch"]): Platform {
       snapshot: () => Promise.reject(new Error("no playback in tests")),
       load: () => () => {},
     },
-    lifecycle: { exit: () => {}, onHide: () => () => {} },
+    lifecycle: { exit: () => {}, onHide: () => () => {}, onClose: () => () => {} },
     fetch,
   };
 }
