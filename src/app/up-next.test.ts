@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { ADULT, FakeServer, none, testModel } from "./test-server";
+import { nextUp } from "./up-next";
+
+const EP1 = "c0000000-0000-4000-8000-000000000001";
+const EP2 = "c0000000-0000-4000-8000-000000000002";
+const UP = `GET /profiles/${ADULT}/up-next/${EP1}`;
+
+const viewer = (server: FakeServer) => {
+  const model = testModel(server, "token");
+  model.chooseProfile(ADULT);
+  return model.viewer;
+};
+
+describe("nextUp", () => {
+  it("offers what the server plays next for the profile", async () => {
+    const next = { itemId: EP2, kind: "episode", title: "Severance · S1 E2 · Half Loop" };
+    const server = new FakeServer().on(UP, next);
+    expect(await nextUp(viewer(server), EP1, false)).toEqual(next);
+    expect(server.keys()).toEqual([UP]);
+  });
+
+  it("offers nothing when the server has nothing next or cannot say", async () => {
+    expect(await nextUp(viewer(new FakeServer().on(UP, none())), EP1, false)).toBeUndefined();
+    expect(await nextUp(viewer(new FakeServer()), EP1, false)).toBeUndefined();
+  });
+
+  it("offers nothing after a title played alone, without asking", async () => {
+    const server = new FakeServer().on(UP, { itemId: EP2, kind: "episode", title: "Next" });
+    expect(await nextUp(viewer(server), EP1, true)).toBeUndefined();
+    expect(server.sent).toEqual([]);
+  });
+});

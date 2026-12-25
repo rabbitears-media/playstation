@@ -26,5 +26,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}", "test/**/*.test.{ts,tsx}"],
+    // The core package's ES modules import without file extensions, which Node cannot resolve.
+    server: { deps: { inline: ["@rabbit-ears/core"] } },
   },
 });

@@ -19,13 +19,21 @@ export interface KeyValueStore {
 
 /** Plays the streams the server hands out. */
 export interface Playback {
-  /** What the device decodes, displays and routes, for the server's playback decision. */
-  snapshot(): Promise<Schemas["CapabilitySnapshot"]>;
-  /** Plays url on video; the returned function releases what loading took. */
+  /**
+   * What the device decodes, displays and routes, for the server's playback decision; base, the
+   * server's origin, decides whether the network path counts as local.
+   */
+  snapshot(base: string): Promise<Schemas["CapabilitySnapshot"]>;
+  /**
+   * Plays stream on video from url, its streamUrl joined to the server, starting at its
+   * positionMs; failed hears a failure the player cannot recover from. The returned function
+   * releases what loading took.
+   */
   load(
     video: HTMLVideoElement,
     url: string,
-    kind: Schemas["PlaybackStream"]["streamKind"],
+    stream: Schemas["PlaybackStream"],
+    failed: (reason: string) => void,
   ): () => void;
 }
 

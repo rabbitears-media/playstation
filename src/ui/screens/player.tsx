@@ -1,6 +1,284 @@
-// STUB: replaced by the screen's agent.
-import type { Params } from "../nav";
+// The video player: the picture, and over it, while the remote is in use or
+// the picture is paused, the title, the time played and left, and the seek
+// bar. OK and Play pause and play; left and right skip by the profile's
+// amounts; Back leaves, ending the session where it is. At the end, Up next
+// counts down to what the server plays next, unless the title plays alone.
+import { ok } from "@rabbit-ears/core";
+import { NEXT_UP } from "@rabbit-ears/core/copy";
+import { epCode, epTitle, setAutoplay, title } from "@rabbit-ears/core/data";
+import { clock, join } from "@rabbit-ears/core/format";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { play, startAt } from "../../app/playback";
+import { COUNTDOWN_SECONDS, nextUp } from "../../app/up-next";
+import { focusFirst } from "../focus";
+import { useAction } from "../input";
+import { useModel, useModelState } from "../model-context";
+import { useNav, type Params } from "../nav";
+import "./player.css";
 
-export function Player(_: { params: Params }) {
-  return <div className="screen" data-layer data-testid="player" />;
+/** Controls fade this long after the last press while playing. */
+const IDLE_MS = 5000;
+/** Skips held or pressed in a row add up; the picture moves once they pause this long. */
+const SETTLE_MS = 600;
+
+type Next = NonNullable<Awaited<ReturnType<typeof nextUp>>>;
+
+export function Player({ params }: { params: Params }) {
+  // Up next replaces this screen with the next title's, which starts afresh.
+  return <PlayerScreen key={`${params.id} ${params.from}`} params={params} />;
+}
+
+function PlayerScreen({ params }: { params: Params }) {
+  const model = useModel();
+  const { server, me, profileId } = useModelState();
+  const nav = useNav();
+  const queries = useQueryClient();
+  const video = useRef<HTMLVideoElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const [started, setStarted] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [pos, setPos] = useState({ ms: 0, durationMs: 0 });
+  const [target, setTarget] = useState<number>();
+  const [shown, setShown] = useState(true);
+  const [error, setError] = useState<string>();
+  const [next, setNext] = useState<Next>();
+  const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const profile = me?.profiles.find((p) => p.id === profileId);
+  const { id, from, alone } = params;
+  const { pop, replace } = nav;
+
+  const item = useQuery({
+    queryKey: ["item", profileId, id],
+    queryFn: () => ok(model.api.GET("/items/{itemId}", { params: { path: { itemId: id } } })),
+  });
+
+  useEffect(() => {
+    const v = video.current!;
+    let left = false;
+    const playing = play({
+      api: model.api,
+      base: server!.base,
+      playback: model.platform.playback,
+      video: v,
+      start: { profileId: profileId!, itemId: id, positionMs: startAt(from) },
+      device: model.platform.deviceName,
+      ended: async () => {
+        const n = await nextUp(model.viewer, id, alone === "1");
+        if (left) return;
+        if (n) setNext(n);
+        else pop();
+      },
+      failed: setError,
+    });
+    const paint = () =>
+      setPos({
+        ms: v.currentTime * 1000,
+        durationMs: Number.isFinite(v.duration) ? v.duration * 1000 : 0,
+      });
+    const off = new AbortController();
+    const listen = { signal: off.signal };
+    v.addEventListener("timeupdate", paint, listen);
+    v.addEventListener("durationchange", paint, listen);
+    // The controls' fade counts from when the picture starts, not from while it loads.
+    v.addEventListener(
+      "playing",
+      () => {
+        setStarted(true);
+        clearTimeout(idle.current);
+        idle.current = setTimeout(() => setShown(false), IDLE_MS);
+      },
+      listen,
+    );
+    v.addEventListener("play", () => setPaused(false), listen);
+    v.addEventListener("pause", () => setPaused(true), listen);
+    return () => {
+      left = true;
+      off.abort();
+      clearTimeout(idle.current);
+      clearTimeout(settle.current);
+      // Tiles' watched marks refresh once the server has the final position.
+      void playing.close().finally(() => queries.invalidateQueries());
+    };
+  }, [model, server, profileId, id, from, alone, pop, queries]);
+
+  // A card takes focus as it shows.
+  useEffect(() => {
+    if ((next || error) && root.current) focusFirst(root.current);
+  }, [next, error]);
+
+  const poke = () => {
+    setShown(true);
+    clearTimeout(idle.current);
+    idle.current = setTimeout(() => setShown(false), IDLE_MS);
+  };
+
+  const commit = () => {
+    clearTimeout(settle.current);
+    if (target !== undefined) video.current!.currentTime = target / 1000;
+    setTarget(undefined);
+  };
+
+  const skip = (seconds: number) => {
+    const v = video.current!;
+    const end = pos.durationMs || Infinity;
+    const t = Math.max(0, Math.min(end, (target ?? v.currentTime * 1000) + seconds * 1000));
+    setTarget(t);
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      v.currentTime = t / 1000;
+      setTarget(undefined);
+    }, SETTLE_MS);
+  };
+
+  const toggle = () => {
+    const v = video.current!;
+    if (target !== undefined) commit();
+    else if (v.paused) void v.play().catch(() => {});
+    else v.pause();
+  };
+
+  const playNext = useCallback(
+    () => next && replace("player", { id: next.itemId, from: "start" }),
+    [next, replace],
+  );
+
+  useAction((a) => {
+    if (error || next) {
+      // The card's buttons take the rest.
+      if (a === "back") pop();
+      else if (a === "playPause" && next) playNext();
+      else return false;
+      return true;
+    }
+    poke();
+    if (!started) {
+      if (a === "back") pop();
+      return true;
+    }
+    switch (a) {
+      case "select":
+      case "playPause":
+        toggle();
+        break;
+      case "left":
+        skip(-(profile?.skipBackSeconds ?? 10));
+        break;
+      case "right":
+        skip(profile?.skipForwardSeconds ?? 10);
+        break;
+      case "back":
+        pop();
+        break;
+    }
+    return true;
+  });
+
+  const i = item.data;
+  const heading = i ? (i.kind === "episode" ? (i.showTitle ?? title(i)) : title(i)) : "";
+  const line = i?.kind === "episode" ? join(epCode(i), epTitle(i)) : "";
+  const at = target ?? pos.ms;
+  const controls = started && !error && !next && (shown || paused || target !== undefined);
+
+  return (
+    <div className="screen player" data-layer data-testid="player" ref={root}>
+      <video ref={video} className="player-video" playsInline />
+      {!started && !error ? <div className="player-center">Loading…</div> : null}
+      <div
+        className={controls ? "player-controls" : "player-controls faded"}
+        data-testid="player-controls"
+      >
+        <div className="player-heading">
+          <span className="player-title">{heading}</span>
+          {paused ? <span className="player-tag">Paused</span> : null}
+        </div>
+        {line ? <div className="player-line">{line}</div> : null}
+        <div className="player-bar">
+          <span className="player-glyph" aria-label={paused ? "Paused" : "Playing"}>
+            {paused ? "▶" : "❚❚"}
+          </span>
+          <span className="player-time">{clock(at / 1000)}</span>
+          <div className="player-track">
+            <div
+              className="player-fill"
+              style={{ width: `${pos.durationMs ? (100 * at) / pos.durationMs : 0}%` }}
+            />
+          </div>
+          <span className="player-time">{`-${clock(Math.max(0, pos.durationMs - at) / 1000)}`}</span>
+        </div>
+      </div>
+      {next ? (
+        <UpNext
+          title={next.title}
+          autoplay={profile?.autoplay !== false}
+          onAutoplay={(on) => {
+            if (me)
+              model.setMe({
+                ...me,
+                profiles: me.profiles.map((p) => (p.id === profileId ? { ...p, autoplay: on } : p)),
+              });
+            void setAutoplay(model.viewer, on).catch(() => {});
+          }}
+          play={playNext}
+          cancel={pop}
+        />
+      ) : null}
+      {error ? (
+        <div className="player-center">
+          <div className="player-card">
+            <div className="player-card-title">{error}</div>
+            <div className="player-buttons">
+              <button className="button" data-focusable data-autofocus onClick={pop}>
+                Back
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function UpNext(p: {
+  title: string;
+  autoplay: boolean;
+  onAutoplay: (on: boolean) => void;
+  play: () => void;
+  cancel: () => void;
+}) {
+  const [left, setLeft] = useState(COUNTDOWN_SECONDS);
+  const { autoplay, play } = p;
+  useEffect(() => {
+    if (!autoplay) return;
+    const t = setInterval(() => setLeft((n) => n - 1), 1000);
+    return () => clearInterval(t);
+  }, [autoplay]);
+  useEffect(() => {
+    if (autoplay && left <= 0) play();
+  }, [autoplay, left, play]);
+  return (
+    <div className="player-card player-next">
+      <div className="player-card-title">{`${NEXT_UP}: ${p.title}`}</div>
+      {autoplay ? <div className="player-line">{`Plays in ${Math.max(0, left)}s`}</div> : null}
+      <div className="player-buttons" data-section>
+        <button className="button primary" data-focusable data-autofocus onClick={p.play}>
+          Play now
+        </button>
+        <button className="button" data-focusable onClick={p.cancel}>
+          Cancel
+        </button>
+        <button
+          className="button"
+          data-focusable
+          onClick={() => {
+            setLeft(COUNTDOWN_SECONDS);
+            p.onAutoplay(!autoplay);
+          }}
+        >
+          {autoplay ? "Autoplay: On" : "Autoplay: Off"}
+        </button>
+      </div>
+    </div>
+  );
 }

@@ -1,0 +1,127 @@
+/* The player: the picture edge to edge, the controls over its foot, and the
+   Up next and error cards. */
+.player {
+  background: #000;
+}
+
+.player-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.player-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--secondary);
+}
+
+.player-controls {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 var(--gutter) 72px;
+  background: linear-gradient(transparent 55%, rgba(0, 0, 0, 0.8));
+  transition: opacity 400ms ease-out;
+}
+
+.player-controls.faded {
+  opacity: 0;
+}
+
+.player-heading {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.player-title {
+  font-size: var(--heading);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.player-tag {
+  padding: 4px 14px;
+  border-radius: 8px;
+  background: var(--tonal);
+  font-size: var(--small);
+  font-weight: 600;
+}
+
+.player-line {
+  color: var(--secondary);
+}
+
+.player-bar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-top: 24px;
+}
+
+.player-glyph {
+  width: 40px;
+  text-align: center;
+}
+
+.player-time {
+  min-width: 110px;
+  font-size: var(--small);
+  font-variant-numeric: tabular-nums;
+}
+
+.player-time:last-child {
+  text-align: right;
+}
+
+.player-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--tonal);
+  overflow: hidden;
+}
+
+.player-fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+.player-card {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 1100px;
+  padding: 48px;
+  border-radius: 28px;
+  background: var(--raised);
+  color: var(--text);
+}
+
+.player-next {
+  position: absolute;
+  right: var(--gutter);
+  bottom: 72px;
+}
+
+.player-card-title {
+  font-size: 44px;
+  font-weight: 500;
+}
+
+.player-buttons {
+  display: flex;
+  gap: 16px;
+}
