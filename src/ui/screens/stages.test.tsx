@@ -109,8 +109,8 @@ describe("Connect", () => {
 });
 
 const LINK = "c0000000-0000-4000-8000-000000000005";
-const created = (code: string) => ({
-  id: LINK,
+const created = (code: string, id = LINK) => ({
+  id,
   code,
   link: `/link?code=${code}`,
   expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -152,6 +152,31 @@ describe("SignIn", () => {
       `GET /device-links/${LINK}`,
       `GET /device-links/${LINK}`,
     ]);
+  });
+
+  it("signs in with an approval a poll brings after a new code was asked for", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const NEXT = "c0000000-0000-4000-8000-000000000006";
+    let respond = (_: Response) => {};
+    const server = new FakeServer()
+      .on(
+        "POST /device-links",
+        json(created("ABCD-EFGH"), 201),
+        json(created("WXYZ-2345", NEXT), 201),
+      )
+      .on(`GET /device-links/${LINK}`, () => new Promise<Response>((r) => (respond = r)));
+    const model = testModel(server);
+    show(model, <SignIn params={{}} />);
+    await screen.findByTestId("link-code");
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    await waitFor(() => expect(server.keys()).toContain(`GET /device-links/${LINK}`));
+    fireEvent.click(screen.getByText("Get a new code"));
+    expect((await screen.findByTestId("link-code")).textContent).toBe("WXYZ-2345");
+    await act(async () =>
+      respond(json({ status: "approved", expiresAt: "2026-12-25T06:10:00Z", signIn })),
+    );
+    await waitFor(() => expect(model.getState().token).toBe("device-token"));
+    expect(server.keys()).not.toContain("POST /auth/sign-out");
   });
 
   it("says a code was turned down, and gets a new one", async () => {
@@ -235,9 +260,11 @@ describe("Who", () => {
       .on(`POST /profiles/${ADULT}/unlock`, none());
     const model = testModel(server, "tok");
     show(model, <Who params={{}} />);
-    const face = await screen.findByTestId(`profile-${ADULT}`);
-    expect(face.textContent).toBe("AAna");
-    expect(screen.getByTestId(`profile-${KID}`).textContent).toBe("Kkit");
+    const face = await screen.findByRole("button", { name: "Watch as Ana" });
+    expect(face.dataset.testid).toBe(`profile-${ADULT}`);
+    expect(screen.getByRole("button", { name: "Watch as kit" }).dataset.testid).toBe(
+      `profile-${KID}`,
+    );
     expect(screen.getByText("This PlayStation is in Rivera’s household.")).toBeTruthy();
     expect(model.getState().me).toEqual(household);
     fireEvent.click(face);

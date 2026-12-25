@@ -8,7 +8,10 @@ import { Model } from "./model";
 export const BASE = "https://media.example.com";
 const T = "2026-12-01T00:00:00Z";
 
-/** A JSON body answered 200, a Response as is, or an Error thrown as the network failing. */
+/**
+ * A JSON body answered 200, a Response as is, an Error thrown as the network failing, or a
+ * function whose Response answers when it resolves, for a request held in flight.
+ */
 export type Answer = unknown;
 
 export interface Sent {
@@ -56,6 +59,7 @@ export class FakeServer {
     const a = answers.length > 1 ? answers.shift() : answers[0];
     if (a instanceof Error) throw a;
     if (a instanceof Response) return a.clone();
+    if (typeof a === "function") return a();
     return json(a);
   };
 

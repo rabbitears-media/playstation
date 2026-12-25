@@ -1,7 +1,17 @@
 import { ApiError, createApi, API_BASE } from "@rabbit-ears/core";
 import { describe, expect, it } from "vitest";
-import { linkAddress, linkStatus, runLink, signInProblem, type LinkState } from "./link";
-import { account, BASE, failure, FakeServer, json, me, ADULT } from "./test-server";
+import { linkAddress, linked, linkStatus, runLink, signInProblem, type LinkState } from "./link";
+import {
+  account,
+  ADULT,
+  BASE,
+  failure,
+  FakeServer,
+  json,
+  me,
+  none,
+  testModel,
+} from "./test-server";
 
 const LINK = "c0000000-0000-4000-8000-000000000005";
 const created = {
@@ -134,6 +144,60 @@ describe("runLink", () => {
     expect(states).toEqual(["starting", "waiting"]);
     expect(server.keys()).toEqual(["POST /device-links"]);
   });
+
+  it("still tells an approval a poll in flight brings after the stop, as it comes only once", async () => {
+    for (const [answer, told] of [
+      [poll("approved", { signIn }), ["starting", "waiting", "approved"]],
+      [poll("denied"), ["starting", "waiting"]],
+    ] as const) {
+      let respond = (_: Response) => {};
+      const server = new FakeServer()
+        .on("POST /device-links", json(created, 201))
+        .on(`GET /device-links/${LINK}`, () => new Promise<Response>((r) => (respond = r)));
+      const states: LinkState[] = [];
+      const stop = runLink({
+        api: createApi({ baseUrl: BASE + API_BASE, fetch: server.fetch }),
+        base: BASE,
+        deviceName: "PlayStation",
+        platform: "web",
+        sleep: async () => {},
+        onState: (s) => states.push(s),
+      });
+      await expect.poll(() => server.keys()).toContain(`GET /device-links/${LINK}`);
+      stop();
+      respond(json(answer));
+      await new Promise((r) => setTimeout(r, 10));
+      expect(states.map((s) => s.kind)).toEqual(told);
+      expect(server.keys()).toHaveLength(2);
+    }
+  });
+});
+
+describe("linked", () => {
+  const other = { token: "password-token", me: me([account(ADULT, "Ana")]) };
+
+  it("signs in with an approval while the device still waits on that server", async () => {
+    const server = new FakeServer();
+    const model = testModel(server);
+    await linked(model, BASE, signIn);
+    expect(model.getState()).toMatchObject({ token: "device-token", me: signIn.me });
+    expect(server.sent).toEqual([]);
+  });
+
+  it("signs out the device an approval made once this one moved on", async () => {
+    const server = new FakeServer().on("POST /auth/sign-out", none());
+    const elsewhere = testModel(server);
+    elsewhere.disconnect();
+    await linked(elsewhere, BASE, signIn);
+    expect(elsewhere.getState().token).toBeUndefined();
+    const signedIn = testModel(server);
+    signedIn.signedIn(other);
+    await linked(signedIn, BASE, signIn);
+    expect(signedIn.getState().token).toBe("password-token");
+    expect(server.sent.map((s) => [s.url, s.auth])).toEqual(
+      Array(2).fill([`${BASE}/api/v2/auth/sign-out`, "Bearer device-token"]),
+    );
+  });
 });
 
 describe("linkAddress", () => {
@@ -148,7 +212,7 @@ describe("linkAddress", () => {
 
 describe("linkStatus", () => {
   it("counts the code down, and says how each end came", () => {
-    const waiting: LinkState = { kind: "waiting", link: created, qr: "qr" };
+    const waiting: LinkState = { kind: "waiting", link: created };
     expect(linkStatus(waiting, 125)).toBe("Waiting for approval. This code expires in 2:05.");
     expect(linkStatus(waiting, 0)).toBe("This code expired.");
     expect(linkStatus({ kind: "starting" })).toBe("Getting a code.");

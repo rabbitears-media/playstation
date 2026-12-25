@@ -1,12 +1,22 @@
 // Signing this TV in: linking with a code an adult approves elsewhere, which
 // the TV shows with its QR image and polls until decided, as every TV client
 // signs in; or an email and password where no other device is at hand.
-import { API_BASE, ApiError, ok, tooMany, type Api, type Schemas } from "@rabbit-ears/core";
+import {
+  API_BASE,
+  ApiError,
+  ok,
+  serverUrl,
+  tooMany,
+  type Api,
+  type Schemas,
+  type ServerUrl,
+} from "@rabbit-ears/core";
 import { clock } from "@rabbit-ears/core/format";
+import type { Model } from "./model";
 
 export type LinkState =
   | { kind: "starting" }
-  | { kind: "waiting"; link: Schemas["DeviceLinkCreated"]; qr: string }
+  | { kind: "waiting"; link: Schemas["DeviceLinkCreated"]; qr?: ServerUrl }
   | { kind: "expired" }
   | { kind: "denied" }
   | { kind: "failed"; message: string }
@@ -26,7 +36,10 @@ export interface LinkOptions {
 /** The server asks for a poll every 5 seconds. */
 const INTERVAL = 5000;
 
-/** Runs one link until it ends or the function returned is called. */
+/**
+ * Runs one link until it ends or the function returned is called. An approval a poll in flight
+ * brings is told even after the stop: the server hands its token over once, and that poll took it.
+ */
 export function runLink(o: LinkOptions): () => void {
   let stopped = false;
   const sleep = o.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -41,9 +54,10 @@ export function runLink(o: LinkOptions): () => void {
     } catch (e) {
       return tell({ kind: "failed", message: signInProblem(e) });
     }
-    const qr = `${o.base}${API_BASE}/device-links/${link.id}/qr?token=${encodeURIComponent(
-      link.pollToken,
-    )}`;
+    const qr = serverUrl(
+      o.base,
+      `${API_BASE}/device-links/${encodeURIComponent(link.id)}/qr?token=${encodeURIComponent(link.pollToken)}`,
+    );
     tell({ kind: "waiting", link, qr });
     while (!stopped) {
       await sleep(INTERVAL);
@@ -62,7 +76,7 @@ export function runLink(o: LinkOptions): () => void {
         continue;
       }
       if (poll.status === "approved" && poll.signIn)
-        return tell({ kind: "approved", signIn: poll.signIn });
+        return o.onState({ kind: "approved", signIn: poll.signIn });
       if (poll.status === "denied") return tell({ kind: "denied" });
       if (poll.status === "expired") return tell({ kind: "expired" });
     }
@@ -107,4 +121,19 @@ export function linkStatus(state: LinkState, remaining?: number): string {
 export function signInProblem(e: unknown): string {
   if (e instanceof ApiError && e.status === 429) return tooMany(e);
   return e instanceof Error ? e.message : String(e);
+}
+
+/**
+ * Signs in with a link's approval while this device still waits to sign in to base. One that
+ * comes after it moved on, to another server or signed in another way, made a device the person
+ * no longer wants: its token signs that device out.
+ */
+export async function linked(model: Model, base: string, signIn: Schemas["SignInResult"]) {
+  const { server, token } = model.getState();
+  if (server?.base === base && !token) return model.signedIn(signIn);
+  await ok(
+    model
+      .apiFor(base)
+      .POST("/auth/sign-out", { headers: { Authorization: `Bearer ${signIn.token}` } }),
+  ).catch(() => {});
 }

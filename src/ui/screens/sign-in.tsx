@@ -2,7 +2,14 @@
 // client signs in; a password is the way out where no other device is at hand.
 import { ok } from "@rabbit-ears/core";
 import { useEffect, useState } from "react";
-import { linkAddress, linkStatus, runLink, signInProblem, type LinkState } from "../../app/link";
+import {
+  linkAddress,
+  linked,
+  linkStatus,
+  runLink,
+  signInProblem,
+  type LinkState,
+} from "../../app/link";
 import type { Server } from "../../app/model";
 import { useAction } from "../input";
 import { Keyboard } from "../keyboard";
@@ -42,9 +49,10 @@ function LinkView({ server, password }: { server: Server; password: () => void }
         deviceName: model.platform.deviceName,
         platform: model.platform.platform,
         onState: (s) => {
+          // An approval may come from a link already stopped, and this view gone with it.
+          if (s.kind === "approved") return void linked(model, server.base, s.signIn);
           setNow(Date.now());
           setState(s);
-          if (s.kind === "approved") model.signedIn(s.signIn);
         },
       }),
     [model, server.base, attempt],
@@ -90,7 +98,7 @@ function LinkView({ server, password }: { server: Server; password: () => void }
           </div>
         </div>
         <div className={state.kind === "waiting" ? "link-qr" : "link-qr waiting"}>
-          {state.kind === "waiting" ? <img src={state.qr} alt="Code to scan" /> : null}
+          {state.kind === "waiting" && state.qr ? <img src={state.qr} alt="Code to scan" /> : null}
         </div>
       </div>
       <p className="link-status" role="status">
