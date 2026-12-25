@@ -18,7 +18,7 @@ help: ## Print this target list
 deps: ## Install npm packages from the lockfile, the core package among them
 	timeout 600 $(NPM) ci --no-audit --no-fund
 
-core: ## Depend on server release VERSION: its core package, spec and watch-step cases (make core VERSION=0.59.1)
+core: ## Depend on server release VERSION: its core package, spec and watch-step cases (make core VERSION=0.60.0)
 	@[ -n "$(VERSION)" ] || { echo "usage: make core VERSION=<server version>" >&2; exit 64; }
 	timeout 300 $(NPM) install --no-audit --no-fund --save-exact "@rabbit-ears/core@$(CORE_URL)"
 	timeout 120 curl --fail --silent --show-error --location --output openapi.yaml.new \
