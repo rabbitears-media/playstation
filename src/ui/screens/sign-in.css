@@ -1,0 +1,148 @@
+/* Linking: the steps and the code beside the QR image, the status and buttons below. */
+.link-columns {
+  display: flex;
+  justify-content: space-between;
+  gap: 64px;
+}
+
+.link-steps {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.link-list {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link-list li {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  color: var(--secondary);
+}
+
+.link-list b {
+  color: var(--text);
+}
+
+.link-number {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--tonal);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.link-code-row {
+  display: flex;
+  align-items: center;
+  min-height: 150px;
+  margin-left: 76px;
+}
+
+.link-code {
+  display: flex;
+  align-items: center;
+  font-size: 128px;
+  font-weight: 700;
+  letter-spacing: 12px;
+}
+
+/* The code's dash, drawn as the accent's bar. */
+.link-dash {
+  width: 42px;
+  height: 14px;
+  margin: 0 18px 0 6px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--accent);
+  color: transparent;
+  font-size: 14px;
+  line-height: 14px;
+}
+
+.link-qr {
+  flex: none;
+  width: 440px;
+  height: 440px;
+  box-sizing: border-box;
+  padding: 26px;
+  border-radius: 24px;
+  background: #fff;
+}
+
+.link-qr.waiting {
+  opacity: 0.2;
+}
+
+.link-qr img {
+  display: block;
+  width: 388px;
+  height: 388px;
+}
+
+.link-status {
+  margin: 40px 0 0;
+  color: var(--secondary);
+}
+
+/* Password: the fields beside the keyboard that types into the one last focused. */
+.password-columns {
+  display: flex;
+  align-items: flex-start;
+  gap: 96px;
+}
+
+.password-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.password-server {
+  margin: 24px 0 0;
+  color: var(--dim);
+}
+
+.password-server b {
+  margin-left: 12px;
+  color: var(--text);
+}
+
+.field {
+  width: 820px;
+  margin-top: 8px;
+  box-sizing: border-box;
+  border: 3px solid rgba(255, 255, 255, 0.38);
+  text-align: left;
+}
+
+.field[aria-current="true"] {
+  border-color: var(--accent);
+}
+
+.field:focus {
+  border-color: var(--focus);
+  transform: scale(1.02);
+}
+
+.password-form .next {
+  margin-top: 24px;
+}
+
+.password-columns .keyboard {
+  margin-top: 140px;
+}

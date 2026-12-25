@@ -1,0 +1,64 @@
+/* The signed-out pages, connecting, signing in and Who's watching, share
+   this look: the server's name atop, a title, and a row of buttons. */
+.page {
+  padding: var(--top) var(--gutter) 0;
+}
+
+.page-brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 40px;
+  font-weight: 700;
+}
+
+.page-tag {
+  padding: 6px 16px;
+  border-radius: 8px;
+  background: rgba(255, 107, 107, 0.12);
+  color: var(--error);
+  font-size: 24px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 48px;
+  font-weight: 700;
+}
+
+.page-title.large {
+  font-size: 80px;
+}
+
+.page-body {
+  margin: 24px 0 0;
+  max-width: 1400px;
+  color: var(--secondary);
+}
+
+.page-row {
+  display: flex;
+  gap: 24px;
+  margin-top: 40px;
+}
+
+.page-error {
+  margin: 24px 0 0;
+}
+
+.page-label {
+  margin-top: 28px;
+  color: var(--dim);
+  font-size: var(--small);
+}
+
+[data-placeholder]:empty::before {
+  content: attr(data-placeholder);
+  color: var(--dim);
+}
+
+.connect-entry {
+  width: 960px;
+  margin: 32px 0;
+  box-sizing: border-box;
+}

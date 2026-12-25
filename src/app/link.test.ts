@@ -1,0 +1,177 @@
+import { ApiError, createApi, API_BASE } from "@rabbit-ears/core";
+import { describe, expect, it } from "vitest";
+import { linkAddress, linkStatus, runLink, signInProblem, type LinkState } from "./link";
+import { account, BASE, failure, FakeServer, json, me, ADULT } from "./test-server";
+
+const LINK = "c0000000-0000-4000-8000-000000000005";
+const created = {
+  id: LINK,
+  code: "ABCD-EFGH",
+  link: "/link?code=ABCD-EFGH",
+  expiresAt: "2026-12-25T06:10:00Z",
+  pollToken: "t/1",
+};
+const poll = (status: string, extra = {}) => ({ status, expiresAt: created.expiresAt, ...extra });
+const signIn = { token: "device-token", me: me([account(ADULT, "Ana")]) };
+
+/** Runs a link against server until it ends, or until `polls` polls when it would not. */
+function link(server: FakeServer, polls = 10) {
+  const states: LinkState[] = [];
+  let slept = 0;
+  return new Promise<{ states: LinkState[]; slept: number }>((done) => {
+    const stop = runLink({
+      api: createApi({ baseUrl: BASE + API_BASE, fetch: server.fetch }),
+      base: BASE,
+      deviceName: "PlayStation",
+      platform: "web",
+      sleep: async (ms) => {
+        slept += ms;
+        if (slept > polls * ms) {
+          stop();
+          done({ states, slept });
+        }
+      },
+      onState: (s) => {
+        states.push(s);
+        if (!["starting", "waiting"].includes(s.kind)) done({ states, slept });
+      },
+    });
+  });
+}
+
+describe("runLink", () => {
+  it("shows the code and its QR image, keeps waiting through a pending, an error and no answer, and signs in once approved", async () => {
+    const server = new FakeServer()
+      .on("POST /device-links", json(created, 201))
+      .on(
+        `GET /device-links/${LINK}`,
+        poll("pending"),
+        failure(502, "bad_gateway", "Bad gateway."),
+        new TypeError("Failed to fetch"),
+        poll("approved", { signIn }),
+      );
+    const { states, slept } = await link(server);
+    expect(states.map((s) => s.kind)).toEqual(["starting", "waiting", "approved"]);
+    expect(states[1]).toEqual({
+      kind: "waiting",
+      link: created,
+      qr: `${BASE}/api/v2/device-links/${LINK}/qr?token=t%2F1`,
+    });
+    expect(states[2]).toEqual({ kind: "approved", signIn });
+    expect(slept).toBe(4 * 5000);
+    expect(server.sent[0]).toMatchObject({
+      key: "POST /device-links",
+      body: { deviceName: "PlayStation", platform: "web" },
+      auth: null,
+    });
+    expect(server.sent.slice(1).map((s) => [s.key, s.query.get("token")])).toEqual(
+      Array(4).fill([`GET /device-links/${LINK}`, "t/1"]),
+    );
+  });
+
+  it("ends turned down when denied", async () => {
+    const server = new FakeServer()
+      .on("POST /device-links", json(created, 201))
+      .on(`GET /device-links/${LINK}`, poll("pending"), poll("denied"));
+    expect((await link(server)).states.map((s) => s.kind)).toEqual([
+      "starting",
+      "waiting",
+      "denied",
+    ]);
+  });
+
+  it("ends expired when the code expires, or when the link is gone", async () => {
+    for (const answer of [poll("expired"), failure(404, "not_found", "Not found.")]) {
+      const server = new FakeServer()
+        .on("POST /device-links", json(created, 201))
+        .on(`GET /device-links/${LINK}`, answer);
+      expect((await link(server)).states.map((s) => s.kind)).toEqual([
+        "starting",
+        "waiting",
+        "expired",
+      ]);
+    }
+  });
+
+  it("keeps polling an unreachable server", async () => {
+    const server = new FakeServer()
+      .on("POST /device-links", json(created, 201))
+      .on(`GET /device-links/${LINK}`, new TypeError("Failed to fetch"));
+    const { states } = await link(server, 3);
+    expect(states.map((s) => s.kind)).toEqual(["starting", "waiting"]);
+    expect(server.keys().filter((k) => k.startsWith("GET"))).toHaveLength(3);
+  });
+
+  it("fails with the wait a refused code asks for", async () => {
+    const server = new FakeServer().on(
+      "POST /device-links",
+      failure(429, "rate_limited", "Too many links.", { "Retry-After": "120" }),
+    );
+    expect((await link(server)).states).toEqual([
+      { kind: "starting" },
+      { kind: "failed", message: "Too many attempts. Try again in 2 minutes." },
+    ]);
+  });
+
+  it("tells nothing more once stopped", async () => {
+    const server = new FakeServer()
+      .on("POST /device-links", json(created, 201))
+      .on(`GET /device-links/${LINK}`, poll("approved", { signIn }));
+    const states: string[] = [];
+    let wake = () => {};
+    const stop = runLink({
+      api: createApi({ baseUrl: BASE + API_BASE, fetch: server.fetch }),
+      base: BASE,
+      deviceName: "PlayStation",
+      platform: "web",
+      sleep: () => new Promise((r) => (wake = r)),
+      onState: (s) => states.push(s.kind),
+    });
+    await expect.poll(() => states).toEqual(["starting", "waiting"]);
+    stop();
+    wake();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(states).toEqual(["starting", "waiting"]);
+    expect(server.keys()).toEqual(["POST /device-links"]);
+  });
+});
+
+describe("linkAddress", () => {
+  it("is the public address when the server names one, else the one connected to", () => {
+    expect(linkAddress("http://10.0.0.7:8477")).toBe("10.0.0.7:8477/link");
+    expect(linkAddress("http://10.0.0.7:8477", "https://media.example.com/")).toBe(
+      "media.example.com/link",
+    );
+    expect(linkAddress("https://media.example.com:443")).toBe("media.example.com/link");
+  });
+});
+
+describe("linkStatus", () => {
+  it("counts the code down, and says how each end came", () => {
+    const waiting: LinkState = { kind: "waiting", link: created, qr: "qr" };
+    expect(linkStatus(waiting, 125)).toBe("Waiting for approval. This code expires in 2:05.");
+    expect(linkStatus(waiting, 0)).toBe("This code expired.");
+    expect(linkStatus({ kind: "starting" })).toBe("Getting a code.");
+    expect(linkStatus({ kind: "expired" })).toBe("This code expired.");
+    expect(linkStatus({ kind: "denied" })).toBe("This code was turned down.");
+    expect(linkStatus({ kind: "failed", message: "No route." })).toBe("No route.");
+  });
+});
+
+describe("signInProblem", () => {
+  it("says how long to wait after too many tries, rounded up to minutes", () => {
+    expect(signInProblem(new ApiError("Too many.", 429, [], "rate_limited", 61))).toBe(
+      "Too many attempts. Try again in 2 minutes.",
+    );
+    expect(signInProblem(new ApiError("Too many.", 429))).toBe(
+      "Too many attempts. Try again in 1 minute.",
+    );
+  });
+
+  it("says the server's own message otherwise", () => {
+    expect(signInProblem(new ApiError("Wrong email or password.", 401))).toBe(
+      "Wrong email or password.",
+    );
+    expect(signInProblem(new TypeError("Failed to fetch"))).toBe("Failed to fetch");
+  });
+});

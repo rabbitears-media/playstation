@@ -1,0 +1,146 @@
+/* Who's watching: the profiles' faces centered, and a card with a PIN pad. */
+.who-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 56px;
+}
+
+.who-faces {
+  display: flex;
+  gap: 88px;
+  padding: 24px 0;
+}
+
+.who-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 40px;
+  padding: 8px;
+}
+
+.who-face:focus {
+  transform: scale(1.14);
+}
+
+.who-face:focus .face {
+  box-shadow:
+    0 16px 30px rgba(0, 0, 0, 0.6),
+    0 0 0 6px var(--focus);
+}
+
+.who-name {
+  max-width: 240px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.face {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 700;
+}
+
+.face-lock {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--accent);
+}
+
+.who-error {
+  margin: 0;
+}
+
+.who-household {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  color: var(--secondary);
+}
+
+.who-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.who-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 34px;
+  padding: 52px 80px;
+  border-radius: 36px;
+  background: var(--raised);
+}
+
+.who-pin-title {
+  margin: 0;
+  font-size: 48px;
+  font-weight: 700;
+}
+
+.who-dots {
+  display: flex;
+  gap: 28px;
+}
+
+.who-dots i {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(242, 242, 247, 0.25);
+}
+
+.who-dots i.on {
+  background: var(--accent);
+}
+
+.who-keys {
+  display: flex;
+  gap: 14px;
+}
+
+.who-key {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: var(--tonal);
+  font-size: 40px;
+  font-weight: 600;
+}
+
+.who-key:focus {
+  background: var(--focus);
+  color: var(--ground);
+  transform: scale(1.08);
+}
+
+.who-hint {
+  margin: 0;
+  color: var(--secondary);
+  font-size: 26px;
+}
+
+.who-hint.error {
+  color: var(--accent);
+}
