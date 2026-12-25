@@ -3,11 +3,13 @@
 // bar. OK and Play pause and play; left and right skip by the profile's
 // amounts; Back leaves, ending the session where it is. At the end, Up next
 // counts down to what the server plays next, in the playlist or collection the
-// title plays in, unless the title plays alone.
+// title plays in, unless the title plays alone. During an intro or credits,
+// Skip Intro or Skip Credits shows with focus, so OK skips.
 import { ok } from "@rabbit-ears/core";
 import { NEXT_UP } from "@rabbit-ears/core/copy";
 import { epCode, epTitle, setAutoplay, title } from "@rabbit-ears/core/data";
 import { clock, join } from "@rabbit-ears/core/format";
+import { SKIP_LABEL, skipMode, type Segment } from "@rabbit-ears/core/segments";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { editionFor, play, startAt, type Playing } from "../../app/playback";
@@ -56,9 +58,17 @@ function PlayerScreen({ params }: { params: Params }) {
   const [shown, setShown] = useState(true);
   const [error, setError] = useState<string>();
   const [next, setNext] = useState<Next>();
+  const [segment, setSegment] = useState<Segment>();
+  const playing = useRef<Playing>(undefined);
+  const skipButton = useRef<HTMLButtonElement>(null);
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const profile = me?.profiles.find((p) => p.id === profileId);
+  // Read as each segment comes up, so the session need not start again for a change.
+  const modes = useRef(profile);
+  useEffect(() => {
+    modes.current = profile;
+  });
   const { id, from, alone, playlist, n, collection, edition } = params;
   const { pop, replace } = nav;
 
@@ -71,10 +81,9 @@ function PlayerScreen({ params }: { params: Params }) {
     const v = video.current!;
     let left = false;
     const where = containerOf(playlist, n, collection);
-    let playing: Playing | undefined;
     void editionFor(model.viewer, id, from, edition).then((editionId) => {
       if (left) return;
-      playing = play({
+      playing.current = play({
         api: model.api,
         base: server!.base,
         playback: model.platform.playback,
@@ -87,6 +96,8 @@ function PlayerScreen({ params }: { params: Params }) {
           ...where,
         },
         device: model.platform.deviceName,
+        skipMode: (kind) => skipMode(modes.current ?? {}, kind),
+        segment: setSegment,
         ended: async () => {
           const up = await nextUp(model.viewer, id, alone === "1", where);
           if (left) return;
@@ -135,7 +146,7 @@ function PlayerScreen({ params }: { params: Params }) {
       clearTimeout(idle.current);
       clearTimeout(settle.current);
       // Watched marks refresh once the server has the final position; artwork stays as it is.
-      void Promise.resolve(playing?.close()).finally(() =>
+      void Promise.resolve(playing.current?.close()).finally(() =>
         queries.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "art" }),
       );
     };
@@ -146,6 +157,11 @@ function PlayerScreen({ params }: { params: Params }) {
     if ((next || error) && root.current) focusFirst(root.current);
   }, [next, error]);
 
+  const skipShown = !!segment && !next && !error;
+  useEffect(() => {
+    if (skipShown) skipButton.current?.focus({ preventScroll: true });
+  }, [skipShown, segment]);
+
   const poke = () => {
     setShown(true);
     clearTimeout(idle.current);
@@ -154,7 +170,7 @@ function PlayerScreen({ params }: { params: Params }) {
 
   const commit = () => {
     clearTimeout(settle.current);
-    if (target !== undefined) video.current!.currentTime = target / 1000;
+    if (target !== undefined) playing.current?.seek(target);
     setTarget(undefined);
   };
 
@@ -165,7 +181,7 @@ function PlayerScreen({ params }: { params: Params }) {
     setTarget(t);
     clearTimeout(settle.current);
     settle.current = setTimeout(() => {
-      v.currentTime = t / 1000;
+      playing.current?.seek(t);
       setTarget(undefined);
     }, SETTLE_MS);
   };
@@ -199,6 +215,9 @@ function PlayerScreen({ params }: { params: Params }) {
     }
     switch (a) {
       case "select":
+        if (skipShown && target === undefined) playing.current?.skipSegment();
+        else toggle();
+        break;
       case "playPause":
         toggle();
         break;
@@ -248,6 +267,17 @@ function PlayerScreen({ params }: { params: Params }) {
           <span className="player-time">{`-${clock(Math.max(0, pos.durationMs - at) / 1000)}`}</span>
         </div>
       </div>
+      {skipShown ? (
+        <button
+          ref={skipButton}
+          className="button primary player-skip"
+          data-focusable
+          data-testid="player-skip"
+          onClick={() => playing.current?.skipSegment()}
+        >
+          {SKIP_LABEL[segment.kind]}
+        </button>
+      ) : null}
       {next ? (
         <UpNext
           title={next.title}
