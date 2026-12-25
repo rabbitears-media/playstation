@@ -1,0 +1,193 @@
+/* The TV's look at 1920×1080, every client's dark palette: light text, and a
+   lift and a light ring on focus. Sizes are in px at 1920×1080; main.tsx
+   scales the whole to the screen. The 96 px side and 54 px top gutters keep
+   content inside the title-safe area. */
+:root {
+  --ground: #1c1c1e;
+  --raised: #2a2a2d;
+  --tonal: rgba(255, 255, 255, 0.12);
+  --bar: rgba(72, 72, 76, 0.7);
+  --tab-current: rgba(255, 255, 255, 0.26);
+  --tab-text: #d1d1d6;
+  --focus: #f2f2f7;
+  --text: #f2f2f7;
+  --secondary: #c7c7cc;
+  --dim: #98989d;
+  /* Goldenrod: the primary action, progress, and what costs the server work. */
+  --accent: #f2b33d;
+  --ok: #5bd47a;
+  --error: #ff6b6b;
+  --title: 72px;
+  --heading: 40px;
+  --body: 28px;
+  --small: 22px;
+  --gutter: 96px;
+  --top: 54px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ground);
+}
+
+#root {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  transform: scale(var(--scale, 1));
+  transform-origin: 0 0;
+  color: var(--text);
+  font:
+    400 var(--body) / 1.3 system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+[data-focusable] {
+  outline: none;
+  transition:
+    transform 120ms ease-out,
+    background-color 120ms ease-out,
+    box-shadow 120ms ease-out;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--ground);
+}
+
+/* Browsing: the bar of tabs, centered, over the tab's screen. */
+.browse {
+  position: absolute;
+  inset: 0;
+}
+
+.tabs {
+  position: absolute;
+  top: var(--top);
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 999px;
+  background: var(--bar);
+}
+
+.tab {
+  padding: 10px 32px;
+  border-radius: 999px;
+  color: var(--tab-text);
+  font-size: var(--body);
+  font-weight: 600;
+}
+
+.tab[aria-current="page"] {
+  background: var(--tab-current);
+  color: var(--text);
+}
+
+.tab:focus {
+  background: var(--focus);
+  color: var(--ground);
+  transform: scale(1.06);
+}
+
+.tab-content {
+  position: absolute;
+  inset: 0;
+}
+
+/* Buttons: a tonal pill at rest, the light fill on focus. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 40px;
+  border-radius: 999px;
+  background: var(--tonal);
+  font-weight: 600;
+}
+
+.button.primary {
+  background: var(--accent);
+  color: var(--ground);
+}
+
+.button:focus {
+  background: var(--focus);
+  color: var(--ground);
+  transform: scale(1.06);
+}
+
+/* The on-screen keyboard. */
+.keyboard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.keyboard-row {
+  display: flex;
+  gap: 8px;
+}
+
+.key {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  background: var(--tonal);
+  font-size: var(--body);
+}
+
+.key.wide {
+  width: 160px;
+}
+
+.key[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.key:focus {
+  background: var(--focus);
+  color: var(--ground);
+  transform: scale(1.1);
+}
+
+.entry {
+  min-height: 64px;
+  padding: 12px 24px;
+  border-radius: 12px;
+  background: var(--raised);
+  font-size: var(--heading);
+  white-space: pre;
+  overflow: hidden;
+}
+
+.error {
+  color: var(--error);
+}

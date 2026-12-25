@@ -1,0 +1,46 @@
+{
+  "name": "rabbit-ears-playstation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p .",
+    "lint": "eslint . --max-warnings 0",
+    "style": "prettier --check .",
+    "format": "prettier --write .",
+    "unit": "vitest run",
+    "smoke": "playwright test",
+    "screenshots": "playwright test -c playwright.screenshots.config.ts"
+  },
+  "dependencies": {
+    "@rabbit-ears/core": "https://github.com/rabbitears-media/server/releases/download/v0.59.1/rabbit-ears-core-0.59.1.tgz",
+    "@tanstack/react-query": "^5.108.7",
+    "hls.js": "^1.6.15",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.14.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "jsdom": "^31.0.0",
+    "prettier": "^3.10.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.72.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0",
+    "yaml": "^2.9.1"
+  }
+}

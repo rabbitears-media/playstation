@@ -1,0 +1,113 @@
+// The app's session: which server, the device's token, who this device is
+// signed in as, and the profile browsing. Kept in the platform's storage so a
+// launch picks up where the last one left off.
+import { API_BASE, createApi, type Api, type Schemas } from "@rabbit-ears/core";
+import type { ViewerCtx } from "@rabbit-ears/core/data";
+import type { Platform } from "../platform/platform";
+import { APP_VERSION } from "./version";
+
+export interface Server {
+  /** The server's origin, as `https://media.example.com`. */
+  base: string;
+  health: Schemas["Health"];
+}
+
+export interface State {
+  server?: Server;
+  token?: string;
+  me?: Schemas["Me"];
+  /** The profile browsing; unset at Who's watching. */
+  profileId?: string;
+}
+
+const SERVER = "server";
+const TOKEN = "token";
+
+export class Model {
+  private state: State;
+  private listeners = new Set<() => void>();
+
+  constructor(readonly platform: Platform) {
+    let server: Server | undefined;
+    try {
+      server = JSON.parse(platform.storage.get(SERVER) ?? "null") ?? undefined;
+    } catch {
+      server = undefined;
+    }
+    this.state = { server, token: server ? platform.storage.get(TOKEN) : undefined };
+  }
+
+  getState = (): State => this.state;
+
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => void this.listeners.delete(fn);
+  };
+
+  protected set(patch: Partial<State>) {
+    this.state = { ...this.state, ...patch };
+    this.listeners.forEach((fn) => fn());
+  }
+
+  /** An API client for the server at base, as the device's token when it has one. */
+  apiFor(base: string): Api {
+    return createApi({
+      baseUrl: base + API_BASE,
+      tokens: { get: () => this.state.token },
+      fetch: this.platform.fetch,
+      identity: () => ({ clientVersion: APP_VERSION, deviceModel: this.platform.deviceModel }),
+    });
+  }
+
+  /** The API of the server connected to; throws before one is. */
+  get api(): Api {
+    if (!this.state.server) throw new Error("no server");
+    return this.apiFor(this.state.server.base);
+  }
+
+  /** What reads as the browsing profile need; throws before a profile is chosen. */
+  get viewer(): ViewerCtx {
+    if (!this.state.profileId) throw new Error("no profile");
+    return { api: this.api, profile: { id: this.state.profileId } };
+  }
+
+  /** Uses server from now on, signed out of any other. */
+  connect(server: Server) {
+    this.platform.storage.set(SERVER, JSON.stringify(server));
+    this.platform.storage.set(TOKEN);
+    this.set({ server, token: undefined, me: undefined, profileId: undefined });
+  }
+
+  /** Forgets the server, for connecting to another. */
+  disconnect() {
+    this.platform.storage.set(SERVER);
+    this.platform.storage.set(TOKEN);
+    this.set({ server: undefined, token: undefined, me: undefined, profileId: undefined });
+  }
+
+  /** Keeps the token a sign-in gave; Who's watching comes next. */
+  signedIn(result: Schemas["SignInResult"]) {
+    this.platform.storage.set(TOKEN, result.token);
+    this.set({ token: result.token, me: result.me, profileId: undefined });
+  }
+
+  /** Forgets the token, as when the server no longer takes it. */
+  signedOut() {
+    this.platform.storage.set(TOKEN);
+    this.set({ token: undefined, me: undefined, profileId: undefined });
+  }
+
+  setMe(me: Schemas["Me"]) {
+    this.set({ me });
+  }
+
+  /** Browses as profileId. */
+  chooseProfile(profileId: string) {
+    this.set({ profileId });
+  }
+
+  /** Back to Who's watching. */
+  switchProfile() {
+    this.set({ profileId: undefined });
+  }
+}

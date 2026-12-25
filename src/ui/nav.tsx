@@ -1,0 +1,68 @@
+// The screens pushed over the tabs, newest last. Back pops one and puts focus
+// back where it was when that screen was pushed.
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { focusFirst } from "./focus";
+
+export type Params = Record<string, string>;
+
+export interface Route {
+  name: string;
+  params: Params;
+}
+
+export interface Nav {
+  stack: Route[];
+  push(name: string, params?: Params): void;
+  /** Pops the top screen; false when none is pushed. */
+  pop(): boolean;
+  /** Replaces the top screen, as the player does when it moves to the next episode. */
+  replace(name: string, params?: Params): void;
+}
+
+const NavContext = createContext<Nav | null>(null);
+
+export function useNav(): Nav {
+  const n = useContext(NavContext);
+  if (!n) throw new Error("useNav outside NavProvider");
+  return n;
+}
+
+export function NavProvider({ children }: { children: ReactNode }) {
+  const [stack, setStack] = useState<Route[]>([]);
+  // The element focused when each screen was pushed, to return to on its pop.
+  const origins = useRef<(Element | null)[]>([]);
+  const push = useCallback((name: string, params: Params = {}) => {
+    origins.current.push(document.activeElement);
+    setStack((s) => [...s, { name, params }]);
+  }, []);
+  const replace = useCallback((name: string, params: Params = {}) => {
+    setStack((s) => [...s.slice(0, -1), { name, params }]);
+  }, []);
+  const stackRef = useRef(stack);
+  useEffect(() => {
+    stackRef.current = stack;
+  });
+  const pop = useCallback(() => {
+    if (!stackRef.current.length) return false;
+    const origin = origins.current.pop();
+    setStack((s) => s.slice(0, -1));
+    // After the screen below shows again.
+    requestAnimationFrame(() => {
+      if (origin instanceof HTMLElement && origin.isConnected)
+        origin.focus({ preventScroll: true });
+      else focusFirst();
+    });
+    return true;
+  }, []);
+  const nav = useMemo(() => ({ stack, push, pop, replace }), [stack, push, pop, replace]);
+  return <NavContext.Provider value={nav}>{children}</NavContext.Provider>;
+}

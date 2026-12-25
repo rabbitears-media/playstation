@@ -1,0 +1,8 @@
+build
+node_modules
+test-results
+playwright-report
+package-lock.json
+openapi.yaml
+test/resources
+screenshots
