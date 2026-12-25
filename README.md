@@ -2,7 +2,8 @@
 The PlayStation app for [Rabbit Ears](https://github.com/rabbitears-media/server),
 a self-hosted open-source media server. It is for anyone who runs a Rabbit Ears
 server or is invited to one. It is built for PlayStation's web-based media app
-runtime and runs in any desktop browser until that runtime is available to it.
+runtime, which needs Sony's approval and SDK; until then it runs in a browser
+for development and tests.
 
 ------------------------------------------------------------------------
 ## How It Works
@@ -24,6 +25,11 @@ runtime and runs in any desktop browser until that runtime is available to it.
   hls.js over Media Source Extensions. The adapter for PlayStation's own
   runtime needs Sony's SDK, which is under NDA, and is not in this
   repository.
+- The server answers cross-origin requests only on its stream paths, so a
+  browser blocks the app's API calls to a server on another origin. The
+  smoke tests and screenshots run Chrome with web security off, as a
+  packaged app's runtime is expected to allow; whether PlayStation's does
+  is unknown until the SDK is at hand.
 - Focus moves over the DOM (`src/ui/focus.ts`): a direction moves to the
   nearest `data-focusable` element that way within the top `data-layer`, and
   a `data-section` hands focus back to the child last focused in it.
