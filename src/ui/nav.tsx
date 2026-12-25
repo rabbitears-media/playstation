@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -51,16 +52,20 @@ export function NavProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     stackRef.current = stack;
   });
+  // Set by pop, taken once the screen below shows again: focus must be back before the screens'
+  // own effects run, or the shell's focuses the first tab, which switches to Home.
+  const refocus = useRef<Element | null | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (refocus.current === undefined) return;
+    const origin = refocus.current;
+    refocus.current = undefined;
+    if (origin instanceof HTMLElement && origin.isConnected) origin.focus({ preventScroll: true });
+    else focusFirst();
+  }, [stack]);
   const pop = useCallback(() => {
     if (!stackRef.current.length) return false;
-    const origin = origins.current.pop();
+    refocus.current = origins.current.pop();
     setStack((s) => s.slice(0, -1));
-    // After the screen below shows again.
-    requestAnimationFrame(() => {
-      if (origin instanceof HTMLElement && origin.isConnected)
-        origin.focus({ preventScroll: true });
-      else focusFirst();
-    });
     return true;
   }, []);
   const nav = useMemo(() => ({ stack, push, pop, replace }), [stack, push, pop, replace]);
