@@ -15,9 +15,11 @@ for development and tests.
   client shares. The app may assume the API of that package's version, the
   server release it is built against.
 - `make core VERSION=<v>` pins that release's core package and replaces
-  `openapi.yaml` and `test/resources/watch-step.json` with the release's
-  spec and watch-step cases; a unit test fails when the spec's version and
-  the core package's differ.
+  `openapi.yaml`, `test/resources/watch-step.json` and
+  `test/resources/possessive.json` with the release's spec, watch-step
+  cases and possessive cases; a unit test fails when the spec's version and
+  the core package's differ. A name's possessive comes only from core's
+  `possessive()`, which ESLint enforces.
 - `src/platform/platform.ts` is the seam between the app and the device:
   input as actions, key-value storage, playback and lifecycle.
   `src/platform/browser.ts` implements it in a browser: the keyboard and a
@@ -65,7 +67,8 @@ for development and tests.
 - `src/ui/` the D-pad shell, focus, input, the on-screen keyboard and the
   screens.
 - `e2e/` Playwright smoke tests and their helpers.
-- `test/` the spec's pin check and the server's watch-step cases.
+- `test/` the spec's pin check, the possessive cases and lint rule, and the
+  server's watch-step and possessive cases.
 - `scripts/` release tooling.
 
 

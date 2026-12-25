@@ -180,7 +180,9 @@ export const test = base.extend<{ demo: Demo }, { adult: Api | undefined }>({
           );
         } else {
           const { response } = await adult.DELETE(path, statePath(itemId));
-          expect([204, 404], `${itemId}'s watch state is forgotten`).toContain(response.status);
+          expect([204, 404], `the watch state of ${itemId} is forgotten`).toContain(
+            response.status,
+          );
         }
       }),
     ]);

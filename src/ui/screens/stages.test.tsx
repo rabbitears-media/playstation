@@ -15,6 +15,7 @@ import {
   KID,
   me,
   none,
+  OTHER,
   testModel,
   testPlatform,
 } from "../../app/test-server";
@@ -250,7 +251,7 @@ describe("SignIn", () => {
 
 describe("Who", () => {
   const ana = account(ADULT, "Ana", { color: "#2E6B5B" });
-  const kit = account(KID, "kit", { kind: "kid", hasPin: true });
+  const kit = account(KID, "Jess", { kind: "kid", hasPin: true });
   const household = me([ana, kit]);
 
   it("locks the device, lists the household's profiles, and browses as the one chosen", async () => {
@@ -262,15 +263,22 @@ describe("Who", () => {
     show(model, <Who params={{}} />);
     const face = await screen.findByRole("button", { name: "Watch as Ana" });
     expect(face.dataset.testid).toBe(`profile-${ADULT}`);
-    expect(screen.getByRole("button", { name: "Watch as kit" }).dataset.testid).toBe(
+    expect(screen.getByRole("button", { name: "Watch as Jess" }).dataset.testid).toBe(
       `profile-${KID}`,
     );
-    expect(screen.getByText("This PlayStation is in Rivera’s household.")).toBeTruthy();
+    expect(screen.getByText("This PlayStation is in Rivera.")).toBeTruthy();
     expect(model.getState().me).toEqual(household);
     fireEvent.click(face);
     await waitFor(() => expect(model.getState().profileId).toBe(ADULT));
     expect(server.keys()).toEqual(["POST /me/lock", "GET /me", `POST /profiles/${ADULT}/unlock`]);
     expect(server.sent[2].body).toEqual({});
+  });
+
+  it("names the household by its owner when the server does not say which it is", async () => {
+    const unnamed = { ...me([account(OTHER, "Chris"), ana, kit]), household: undefined };
+    const server = new FakeServer().on("POST /me/lock", none()).on("GET /me", unnamed);
+    show(testModel(server, "tok"), <Who params={{}} />);
+    expect(await screen.findByText("This PlayStation is in Chris’ household.")).toBeTruthy();
   });
 
   it("asks a profile's PIN on a keypad, and says when it is wrong", async () => {
@@ -281,7 +289,7 @@ describe("Who", () => {
     const model = testModel(server, "tok");
     show(model, <Who params={{}} />);
     fireEvent.click(await screen.findByTestId(`profile-${KID}`));
-    expect(screen.getByText("Enter kit’s PIN")).toBeTruthy();
+    expect(screen.getByText("Enter Jess’ PIN")).toBeTruthy();
     for (const k of ["1", "2", "3", "4"]) fireEvent.click(screen.getByTestId(`pin-${k}`));
     expect(await screen.findByText("That PIN isn’t right.")).toBeTruthy();
     expect(model.getState().profileId).toBeUndefined();
