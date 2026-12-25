@@ -1,0 +1,136 @@
+/* Tiles: art lifted with a light ring on focus, the watch mark in its top right corner and the
+   progress bar along its foot; the title and line under it. */
+.tile {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 220px;
+  text-align: left;
+}
+
+.tile.wide {
+  width: 380px;
+}
+
+.tile-art {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--raised);
+  transition:
+    transform 120ms ease-out,
+    box-shadow 120ms ease-out;
+}
+
+.tile.wide .tile-art {
+  aspect-ratio: 16 / 9;
+}
+
+.tile:focus .tile-art {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 4px var(--focus);
+}
+
+.art img,
+.tile-art .art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tile-art .art {
+  position: absolute;
+  inset: 0;
+}
+
+.tile-title {
+  margin-top: 16px;
+  overflow: hidden;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 34px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tile-line {
+  overflow: hidden;
+  color: var(--dim);
+  font-size: var(--small);
+  line-height: 32px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tile:focus .tile-line {
+  color: var(--secondary);
+}
+
+.watch-mark {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 28px;
+  height: 28px;
+  padding: 2px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.4);
+  color: var(--accent);
+}
+
+.bar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.bar > div {
+  height: 100%;
+  background: var(--accent);
+}
+
+/* A titled row scrolling sideways; padding leaves room for a tile's lift. */
+.tile-row {
+  margin-top: 16px;
+}
+
+.row-title {
+  margin: 0;
+  padding: 0 var(--gutter);
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 40px;
+}
+
+.strip {
+  display: flex;
+  gap: 40px;
+  padding: 24px var(--gutter);
+  overflow: hidden;
+  scroll-padding: 0 var(--gutter);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 48px 24px;
+  padding: 24px var(--gutter);
+}
+
+.grid .tile {
+  width: auto;
+}
+
+/* A screen's word while it loads, or that it has nothing. */
+.note {
+  margin: 0;
+  padding: 0 var(--gutter);
+  color: var(--secondary);
+  font-size: var(--heading);
+}

@@ -1,0 +1,98 @@
+// A movie's, episode's, show's or season's page: what it shows and what its Play/Resume plays,
+// the same as the Play key on its tile (play-key.ts).
+import type { Schemas } from "@rabbit-ears/core";
+import {
+  episodesOf,
+  findItem,
+  oneShowProgress,
+  playTarget,
+  seasonsOf,
+  title,
+  watchState,
+  watchStates,
+  type ViewerCtx,
+} from "@rabbit-ears/core/data";
+import { resumeOrStart, type PlayIntent } from "./play-key";
+
+type Item = Schemas["Item"];
+type WatchState = Schemas["WatchState"];
+
+export type Page =
+  | { kind: "title"; item: Item; state?: WatchState; show?: Item; season?: Item }
+  | {
+      kind: "show";
+      item: Item;
+      progress: Schemas["ShowProgress"];
+      seasons: Item[];
+      episodes: Map<string, Item[]>;
+      states: Map<string, WatchState>;
+    };
+
+export interface SeasonPage {
+  item: Item;
+  show?: Item;
+  episodes: Item[];
+  states: Map<string, WatchState>;
+}
+
+/** The page of a movie, episode or show; undefined for one the profile cannot see or of another kind. */
+export async function readDetail(ctx: ViewerCtx, id: string): Promise<Page | undefined> {
+  const item = await findItem(ctx, id);
+  if (item?.kind === "movie") return { kind: "title", item, state: await watchState(ctx, id) };
+  if (item?.kind === "episode") {
+    const [state, season] = await Promise.all([
+      watchState(ctx, id),
+      item.parentId ? findItem(ctx, item.parentId) : undefined,
+    ]);
+    const show = season?.parentId ? await findItem(ctx, season.parentId) : undefined;
+    return { kind: "title", item, state, season, show };
+  }
+  if (item?.kind === "show") {
+    const [{ seasons, episodes }, progress, states] = await Promise.all([
+      seasonsOf(ctx, id),
+      oneShowProgress(ctx, id),
+      watchStates(ctx, id),
+    ]);
+    return { kind: "show", item, progress, seasons, episodes, states };
+  }
+  return undefined;
+}
+
+/** A season's page; undefined for one the profile cannot see. */
+export async function readSeason(ctx: ViewerCtx, id: string): Promise<SeasonPage | undefined> {
+  const item = await findItem(ctx, id);
+  if (item?.kind !== "season") return undefined;
+  const [episodes, states, show] = await Promise.all([
+    episodesOf(ctx, id),
+    watchStates(ctx, id),
+    item.parentId ? findItem(ctx, item.parentId) : undefined,
+  ]);
+  return { item, show, episodes, states };
+}
+
+/** What the page's Play/Resume plays, with the episode it plays for a show; none when nothing. */
+export function pagePlay(p: Page): { intent: PlayIntent; episode?: Item } | undefined {
+  if (p.kind === "title") return { intent: resumeOrStart(p.item.id, p.state) };
+  const all = p.seasons.flatMap((s) => p.episodes.get(s.id) ?? []);
+  const id = p.progress.nextEpisodeId ?? all[0]?.id;
+  if (!id) return undefined;
+  return { intent: resumeOrStart(id, p.states.get(id)), episode: all.find((e) => e.id === id) };
+}
+
+/** What the season page's Play/Resume plays: core's playTarget among its episodes. */
+export function seasonPlay(p: SeasonPage): { intent: PlayIntent; episode: Item } | undefined {
+  const target = playTarget(p.episodes, p.states);
+  return (
+    target && {
+      intent: { id: target.episode.id, from: target.resume ? "resume" : "start" },
+      episode: target.episode,
+    }
+  );
+}
+
+/** "Season 2", or a special season's own title. */
+export const seasonTitle = (s: Item) =>
+  s.seasonNumber && s.seasonNumber > 0 ? `Season ${s.seasonNumber}` : title(s);
+
+export const yearOf = (i: Item) =>
+  i.parsedYear ?? (Number(i.metadata?.releaseDate?.slice(0, 4)) || undefined);

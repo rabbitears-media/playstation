@@ -1,0 +1,13 @@
+/* The grid scrolls down under the tab bar. */
+.library {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: 150px 0 80px;
+  box-sizing: border-box;
+  scroll-padding: 150px 0 80px;
+}
+
+.library .retry {
+  margin: 32px var(--gutter);
+}

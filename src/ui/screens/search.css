@@ -1,0 +1,39 @@
+/* The keyboard on the left under the tab bar, the matches scrolling down on the right. */
+.search {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 64px;
+  padding: 150px var(--gutter) 0;
+  box-sizing: border-box;
+}
+
+.search-entry {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 24px;
+  width: 712px;
+}
+
+.search-entry .placeholder {
+  color: var(--dim);
+}
+
+.search-results {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding-bottom: 80px;
+  scroll-padding: 24px 0 80px;
+}
+
+.search-results .note,
+.search-results .row-title {
+  padding: 0;
+}
+
+.search-results .grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 24px 16px;
+}

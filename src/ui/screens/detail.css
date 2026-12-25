@@ -1,0 +1,235 @@
+/* A page over its backdrop, darkened toward the foot and the left where the text sits. */
+.detail .page {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: var(--top) 0 80px;
+  box-sizing: border-box;
+  scroll-padding: var(--top) 0 80px;
+}
+
+.detail > .note {
+  padding-top: var(--top);
+}
+
+.detail .retry {
+  margin: 32px var(--gutter);
+}
+
+.detail .backdrop {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1080px;
+  opacity: 0.45;
+}
+
+.detail .backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(28, 28, 30, 0) 40%, var(--ground) 100%);
+}
+
+.detail .head {
+  position: relative;
+  display: flex;
+  gap: 64px;
+  padding: 72px var(--gutter) 0;
+}
+
+.detail .poster-box {
+  position: relative;
+  flex: none;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.detail .art.poster {
+  width: 360px;
+  aspect-ratio: 2 / 3;
+  background: var(--raised);
+}
+
+.detail .art.poster.show {
+  width: 240px;
+}
+
+.detail .art.still {
+  width: 640px;
+  aspect-ratio: 16 / 9;
+  background: var(--raised);
+}
+
+.detail .art.small {
+  width: 240px;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.detail .info {
+  min-width: 0;
+  flex: 1;
+}
+
+.detail .eyebrow {
+  margin: 0;
+  color: var(--secondary);
+  font-size: var(--body);
+  font-weight: 600;
+}
+
+.detail .title {
+  margin: 0;
+  font-size: var(--title);
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.detail .facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 12px 0 0;
+  color: var(--secondary);
+}
+
+.detail .rating {
+  padding: 0 10px;
+  border: 2px solid var(--secondary);
+  border-radius: 6px;
+  font-size: var(--small);
+}
+
+.detail .left {
+  color: var(--accent);
+}
+
+.detail .actions {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-top: 32px;
+}
+
+.detail .span {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--secondary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.detail .overview {
+  display: -webkit-box;
+  max-width: 1100px;
+  margin: 32px 0 0;
+  overflow: hidden;
+  color: var(--secondary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.detail .tile-row {
+  position: relative;
+  margin-top: 48px;
+}
+
+/* A season: its poster, facts and Play down the left, its episodes scrolling down the right. */
+.detail .season-page {
+  display: flex;
+  gap: 64px;
+  padding: var(--top) var(--gutter) 0;
+}
+
+.detail .season-side {
+  position: relative;
+  flex: none;
+  width: 560px;
+}
+
+.detail .season-side .title {
+  margin-top: 24px;
+  font-size: 56px;
+}
+
+.detail .season-side .span {
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+
+.detail .season-side .eyebrow {
+  margin-top: 24px;
+}
+
+.detail .episodes {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+  padding: 16px 16px 80px;
+  overflow: hidden;
+  scroll-padding: 16px 0 80px;
+}
+
+.episode {
+  display: flex;
+  flex: none;
+  gap: 32px;
+  padding: 16px;
+  border-radius: 20px;
+  text-align: left;
+}
+
+.episode.current {
+  background: var(--tonal);
+}
+
+.episode:focus {
+  background: var(--focus);
+  color: var(--ground);
+  transform: scale(1.02);
+}
+
+.episode-art {
+  position: relative;
+  flex: none;
+  width: 320px;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--raised);
+}
+
+.episode-art .art {
+  position: absolute;
+  inset: 0;
+}
+
+.episode-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.episode-title {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.episode-line {
+  overflow: hidden;
+  color: var(--dim);
+  font-size: var(--small);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.episode:focus .episode-line {
+  color: var(--ground);
+}
