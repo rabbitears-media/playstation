@@ -1,5 +1,6 @@
 // Who's watching: the household's profiles, a PIN pad for one that has a PIN.
 import { color } from "@rabbit-ears/core/data";
+import { householdLabel, possessive } from "@rabbit-ears/core/format";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -53,7 +54,7 @@ export function Who(_: { params: Params }) {
       <div className="screen who-pin" data-layer data-testid="who">
         <div className="who-card">
           <Face p={pinFor} size={120} />
-          <h1 className="who-pin-title">{`Enter ${pinFor.name}’s PIN`}</h1>
+          <h1 className="who-pin-title">{`Enter ${possessive(pinFor.name)} PIN`}</h1>
           <PinPad onDone={(pin) => pick(pinFor, pin)} />
           <p className={error ? "who-hint error" : "who-hint"} role="status">
             {error ?? "Forgot it? An adult in your household can reset it."}
@@ -72,7 +73,7 @@ export function Who(_: { params: Params }) {
       </div>
     );
   const me = who.data;
-  const household = me?.household?.name;
+  const owner = me?.profiles.find((p) => p.id === me.household?.adultId) ?? me?.account;
   return (
     <div className="screen page who" data-layer data-testid="who">
       <Brand name={server?.health.serverName} />
@@ -98,7 +99,7 @@ export function Who(_: { params: Params }) {
             </div>
             {error ? <p className="error who-error">{error}</p> : null}
             <div className="who-household">
-              {`This PlayStation is in ${household ? `${household}’s` : "your"} household.`}
+              {`This PlayStation is in ${householdLabel(me.household, owner?.name ?? "")}.`}
               <button className="button" data-focusable onClick={() => signOut(model)}>
                 Sign in as someone else
               </button>
