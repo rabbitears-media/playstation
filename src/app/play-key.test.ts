@@ -86,7 +86,7 @@ describe("playFor", () => {
       [`GET /profiles/${P}/watch-state/${E2}`]: state(E2, 90_000),
     });
     expect(await playFor(ctx, { id: SHOW, kind: "show" })).toEqual({ id: E2, from: "resume" });
-    expect(asked).not.toContain(expect.stringContaining("/items"));
+    expect(asked).not.toContainEqual(expect.stringContaining("/items"));
 
     const fresh = viewer({
       [`GET /profiles/${P}/show-progress/${SHOW}`]: { ...progress, nextEpisodeId: E3 },
@@ -145,6 +145,29 @@ describe("playFor", () => {
 
   it("plays nothing of a kind Play does not take", async () => {
     expect(await playFor(viewer({}).ctx, { id: MOVIE, kind: "station" })).toBeUndefined();
+  });
+});
+
+describe("a title in a playlist or collection", () => {
+  it("plays there, resuming it when started", async () => {
+    const { ctx } = viewer({ [`GET /profiles/${P}/watch-state/${MOVIE}`]: state(MOVIE, 60_000) });
+    const intent = await playFor(ctx, { id: MOVIE, kind: "movie", in: { playlist: SHOW, n: 4 } });
+    expect(intent).toEqual({ id: MOVIE, from: "resume", in: { playlist: SHOW, n: 4 } });
+    expect(playerParams(intent!)).toEqual({ id: MOVIE, from: "resume", playlist: SHOW, n: "4" });
+  });
+
+  it("names the collection to the player", async () => {
+    const intent = await playFor(viewer({}).ctx, {
+      id: MOVIE,
+      kind: "movie",
+      in: { collection: SHOW },
+    });
+    expect(playerParams(intent!)).toEqual({ id: MOVIE, from: "start", collection: SHOW });
+  });
+
+  it("plays alone from Search, outside any container", () => {
+    const intent = { id: MOVIE, from: "start", in: { collection: SHOW } } as const;
+    expect(playerParams(intent, true)).toEqual({ id: MOVIE, from: "start", alone: "1" });
   });
 });
 

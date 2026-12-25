@@ -3,41 +3,29 @@
 // (params.alone "1"), its Play and those of the pages it opens play alone.
 import type { Schemas } from "@rabbit-ears/core";
 import { TRY_AGAIN } from "@rabbit-ears/core/copy";
-import {
-  epCode,
-  epTitle,
-  inProgress,
-  resumeFraction,
-  seasonStep,
-  title,
-} from "@rabbit-ears/core/data";
-import {
-  airDate,
-  episodeSub,
-  join,
-  left,
-  plural,
-  runtime,
-  seasonSub,
-} from "@rabbit-ears/core/format";
+import { epCode, epTitle, inProgress, resumeFraction, title } from "@rabbit-ears/core/data";
+import { airDate, episodeSub, join, left, plural, runtime } from "@rabbit-ears/core/format";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useRef, type ReactNode } from "react";
 import {
+  onward,
   pagePlay,
+  pagePlayer,
   readDetail,
   readSeason,
   seasonPlay,
+  seasonTiles,
   seasonTitle,
   yearOf,
   type Page,
   type SeasonPage,
 } from "../../app/detail";
-import { playerParams, resumeOrStart, type PlayIntent } from "../../app/play-key";
+import { resumeOrStart, type PlayIntent } from "../../app/play-key";
 import { stateStep } from "../../app/watch-mark";
 import { focusFirst } from "../focus";
 import { useModel, useModelState } from "../model-context";
 import { useNav, type Params } from "../nav";
-import { Art, Bar, TileRow, usePlayKey } from "../tiles";
+import { Art, Bar, TileRow, usePlayer, usePlayKey } from "../tiles";
 import { WatchMark } from "../watch-mark";
 import "./detail.css";
 
@@ -45,13 +33,9 @@ type Item = Schemas["Item"];
 
 /** Pushes the player for intent, alone when the page was opened from Search. */
 function usePlayIntent(params: Params) {
-  const nav = useNav();
-  return (intent: PlayIntent) => nav.push("player", playerParams(intent, params.alone === "1"));
+  const player = usePlayer();
+  return (intent: PlayIntent) => player.now(pagePlayer(intent, params));
 }
-
-/** The params of a page opened from this one, passing alone on. */
-const onward = (params: Params, id: string): Params =>
-  params.alone === "1" ? { id, alone: "1" } : { id };
 
 /** The screen around a page's data: loading, failing, missing, then the page, focused once shown. */
 function Screen<T>(p: {
@@ -136,7 +120,7 @@ function DetailPage({ page, params }: { page: Page; params: Params }) {
       : undefined;
   const backdrop = item.backdropUrl ?? (page.kind === "title" ? page.show?.backdropUrl : undefined);
   return (
-    <div ref={ref} className="page">
+    <div ref={ref} className="page" data-scroll>
       <Art path={backdrop} className="art backdrop" />
       <div className="head">
         <div className="poster-box">
@@ -178,22 +162,7 @@ function DetailPage({ page, params }: { page: Page; params: Params }) {
         </div>
       </div>
       {page.kind === "show" && page.seasons.length ? (
-        <TileRow
-          title="Seasons"
-          tiles={page.seasons.map((s) => {
-            const eps = page.episodes.get(s.id) ?? [];
-            return {
-              id: s.id,
-              title: seasonTitle(s),
-              line: seasonSub(s, eps.length, minutes, eps[0]),
-              art: s.posterUrl,
-              step: seasonStep(page.progress, s.id),
-              open: { name: "season", params: onward(params, s.id) },
-              play: { id: s.id, kind: "season" },
-              alone: params.alone === "1",
-            };
-          })}
-        />
+        <TileRow title="Seasons" tiles={seasonTiles(page, params)} />
       ) : null}
     </div>
   );
@@ -254,7 +223,7 @@ function SeasonView({ page, params }: { page: SeasonPage; params: Params }) {
         ) : null}
         {item.metadata?.overview ? <p className="overview">{item.metadata.overview}</p> : null}
       </div>
-      <div className="episodes" data-section>
+      <div className="episodes" data-section data-scroll>
         {episodes.map((e) => (
           <EpisodeRow
             key={e.id}

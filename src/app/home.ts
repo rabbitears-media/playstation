@@ -23,6 +23,7 @@ import {
 import { placeIn } from "@rabbit-ears/core/progress";
 import { titleStep } from "@rabbit-ears/core/watched";
 import { pageOf, type TileData } from "./library";
+import type { Container, Playable } from "./play-key";
 import { showStep, stateStep } from "./watch-mark";
 
 type Row = Schemas["HomeRow"];
@@ -110,6 +111,22 @@ const fractionOf = (e: Entry) =>
     ? resumeFraction(e.video, e.video.durationMs)
     : e.item && resumeFraction(e.watchState, runtimeMs(e.item));
 
+/** The playlist row or collection the entry plays in, which moves on as it plays. */
+const containerIn = (e: Entry): Container | undefined =>
+  e.playlist && e.playlistProgress
+    ? { playlist: e.playlist.id, n: e.playlistProgress.index }
+    : e.collection && e.collectionProgress
+      ? { collection: e.collection.id }
+      : undefined;
+
+const playableOf = (e: Entry): Playable | undefined => {
+  const at = containerIn(e);
+  const p = e.item
+    ? { id: e.item.id, kind: e.item.kind }
+    : e.video && { id: e.video.id, kind: "video" };
+  return p && (at ? { ...p, in: at } : p);
+};
+
 /** The entry as its tile; wide shows a movie's or show's backdrop, inProgress says what is left. */
 export function entryTile(e: Entry, o: { wide?: boolean; inProgress?: boolean } = {}): TileData {
   const { item, video, station } = e;
@@ -124,7 +141,7 @@ export function entryTile(e: Entry, o: { wide?: boolean; inProgress?: boolean } 
     step: entryStep(e),
     fraction: fractionOf(e),
     open: item && pageOf(item),
-    play: item ? { id: item.id, kind: item.kind } : video && { id: video.id, kind: "video" },
+    play: playableOf(e),
   };
 }
 
@@ -140,6 +157,8 @@ export interface Hero {
   art?: string;
   fraction?: number;
   open?: TileData["open"];
+  /** The playlist row or collection its Resume plays it in. */
+  in?: Container;
 }
 
 export function heroOf(e: Entry): Hero | undefined {
@@ -154,6 +173,7 @@ export function heroOf(e: Entry): Hero | undefined {
     art: e.item ? artKey(e.item, true) : e.video?.posterUrl,
     fraction: fractionOf(e),
     open: e.item && pageOf(e.item),
+    in: containerIn(e),
   };
 }
 
@@ -169,7 +189,8 @@ export interface HomeSection {
 
 /**
  * The rows in the server's order. Continue watching is its first title as the hero, then the rest,
- * wide and saying what is left, under Also in progress. Next up and new videos are wide.
+ * wide and saying what is left, under Also in progress. Next up and new videos are wide; On now is
+ * left out.
  */
 export function homeSections(home: Schemas["Home"]): HomeSection[] {
   return home.rows.flatMap((row, i): HomeSection[] => {
@@ -189,7 +210,8 @@ export function homeSections(home: Schemas["Home"]): HomeSection[] {
         },
       ];
     }
-    if (!row.entries.length) return [];
+    // Stations do not play on this client yet.
+    if (!row.entries.length || row.kind === "on_now") return [];
     const wide = row.kind === "next_up" || row.kind === "new_videos";
     return [
       {

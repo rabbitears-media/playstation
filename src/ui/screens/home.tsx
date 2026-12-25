@@ -9,7 +9,7 @@ import { useAction } from "../input";
 import { useModel, useModelState } from "../model-context";
 import type { Params } from "../nav";
 import { useNav } from "../nav";
-import { Art, Bar, TileRow, useFreshOnReturn, usePlayKey } from "../tiles";
+import { Art, Bar, TileRow, useFreshOnReturn, usePlayer, usePlayKey } from "../tiles";
 import "./home.css";
 
 export function Home(_: { params: Params }) {
@@ -29,7 +29,7 @@ export function Home(_: { params: Params }) {
   });
   const sections = home.data ? homeSections(home.data) : [];
   return (
-    <div className="home" data-testid="home" ref={root}>
+    <div className="home" data-testid="home" ref={root} data-scroll>
       {home.isPending ? (
         <p className="note">Loading…</p>
       ) : home.isError ? (
@@ -56,7 +56,8 @@ export function Home(_: { params: Params }) {
 /** The title in progress, large: Resume plays on from its place, Details opens its page. */
 function Hero({ hero }: { hero: HeroData }) {
   const nav = useNav();
-  const resume = () => nav.push("player", playerParams({ id: hero.id, from: "resume" }));
+  const player = usePlayer();
+  const resume = () => player.now(playerParams({ id: hero.id, from: "resume", in: hero.in }));
   const ref = usePlayKey<HTMLElement>(resume);
   const { open } = hero;
   return (

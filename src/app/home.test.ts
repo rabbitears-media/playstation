@@ -161,3 +161,77 @@ describe("homeSections", () => {
     expect(homeSections({ rows: [home.rows[1]] })[0].hero).toBeUndefined();
   });
 });
+
+describe("an entry of a playlist or collection", () => {
+  const PLAYLIST = id(20);
+  const COLLECTION = id(21);
+  const progress = {
+    status: "resuming",
+    index: 3,
+    count: 9,
+    startedAt: AT,
+    changedAt: AT,
+  } as const;
+  const playlist = {
+    id: PLAYLIST,
+    profileId: id(22),
+    name: "Mix",
+    kind: "movies",
+    access: "owner",
+    itemCount: 9,
+    durationMs: 0,
+    createdAt: AT,
+    modifiedAt: AT,
+  } satisfies Schemas["Playlist"];
+  const collection = {
+    id: COLLECTION,
+    tmdbId: 1,
+    name: "Saga",
+    movieCount: 4,
+    unwatchedCount: 2,
+    inProgress: true,
+    createdAt: AT,
+    modifiedAt: AT,
+  } satisfies Schemas["Collection"];
+  const [cw, recent] = homeSections({
+    rows: [
+      {
+        kind: "continue_watching",
+        entries: [
+          {
+            item: EPISODE,
+            watchState: state(EPISODE.id, 60_000, 5),
+            playlist,
+            playlistProgress: { ...progress, playlistId: PLAYLIST },
+          },
+          {
+            item: MOVIE,
+            collection,
+            collectionProgress: { ...progress, collectionId: COLLECTION },
+          },
+        ],
+      },
+      { kind: "on_now", entries: [{ item: MOVIE }] },
+      { kind: "recently_added", entries: [{ video: VIDEO }] },
+    ],
+  });
+
+  it("plays in its playlist at its row, or in its collection", () => {
+    expect(cw.hero?.in).toEqual({ playlist: PLAYLIST, n: 3 });
+    expect(cw.tiles[0].play).toEqual({
+      id: MOVIE.id,
+      kind: "movie",
+      in: { collection: COLLECTION },
+    });
+    expect(cw.tiles[0].line).toBe("1h 40m left · 4 of 9 in Saga");
+  });
+
+  it("leaves out On now, as stations do not play here", () => {
+    expect(recent.kind).toBe("recently_added");
+  });
+
+  it("plays a video from its tile, as it has no page", () => {
+    expect(recent.tiles[0].open).toBeUndefined();
+    expect(recent.tiles[0].play).toEqual({ id: VIDEO.id, kind: "video" });
+  });
+});

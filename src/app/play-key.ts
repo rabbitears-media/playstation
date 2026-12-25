@@ -14,15 +14,21 @@ import {
   type WatchState,
 } from "@rabbit-ears/core/data";
 
+/** The playlist, with its play-order row, or collection a title plays in, moving its progress. */
+export type Container = { playlist: string; n: number } | { collection: string };
+
 export interface PlayIntent {
   id: string;
   from: "resume" | "start";
+  in?: Container;
 }
 
 /** An item Play can be asked of, by kind: a movie, show, season, episode or video. */
 export interface Playable {
   id: string;
   kind: string;
+  /** The container a movie, episode or video plays in, as Home's entry of a playlist or collection. */
+  in?: Container;
 }
 
 export const resumeOrStart = (id: string, w: WatchState | undefined): PlayIntent => ({
@@ -30,9 +36,18 @@ export const resumeOrStart = (id: string, w: WatchState | undefined): PlayIntent
   from: inProgress(w) ? "resume" : "start",
 });
 
-/** The player route's params; alone, as from Search, lets nothing follow it. */
+const containerParams = (c: Container | undefined): Record<string, string> =>
+  !c
+    ? {}
+    : "playlist" in c
+      ? { playlist: c.playlist, n: String(c.n) }
+      : { collection: c.collection };
+
+/** The player route's params; alone, as from Search, lets nothing follow it, its container either. */
 export const playerParams = (p: PlayIntent, alone = false): Record<string, string> =>
-  alone ? { id: p.id, from: p.from, alone: "1" } : { id: p.id, from: p.from };
+  alone
+    ? { id: p.id, from: p.from, alone: "1" }
+    : { id: p.id, from: p.from, ...containerParams(p.in) };
 
 /** undefined when there is nothing to play, as a show without episodes. */
 export async function playFor(ctx: ViewerCtx, i: Playable): Promise<PlayIntent | undefined> {
@@ -52,8 +67,10 @@ export async function playFor(ctx: ViewerCtx, i: Playable): Promise<PlayIntent |
     }
     case "movie":
     case "episode":
-    case "video":
-      return resumeOrStart(i.id, await watchState(ctx, i.id));
+    case "video": {
+      const intent = resumeOrStart(i.id, await watchState(ctx, i.id));
+      return i.in ? { ...intent, in: i.in } : intent;
+    }
     default:
       return undefined;
   }

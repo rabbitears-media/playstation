@@ -1,30 +1,45 @@
 // Tiles of titles and the rows and grids they sit in: art with the watch mark and progress bar
-// over it, then the title and its line. OK opens the tile's page; the Play key plays it as that
-// page's Play/Resume would.
+// over it, then the title and its line. The Play key plays a tile as its page's Play/Resume would.
 import { serverUrl } from "@rabbit-ears/core/server-url";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { TileData } from "../app/library";
 import { playRoute } from "../app/play-key";
 import { setPlayKey } from "./input";
 import { useModel, useModelState } from "./model-context";
-import { useNav } from "./nav";
+import { useNav, type Params, type Route } from "./nav";
 import { WatchMark } from "./watch-mark";
 import "./tiles.css";
 
+const revoking = new WeakSet<object>();
+
+/** Revokes an artwork object URL once its query leaves the cache, unused for gcTime. */
+function revokeRemovedArt(qc: QueryClient) {
+  const cache = qc.getQueryCache();
+  if (revoking.has(cache)) return;
+  revoking.add(cache);
+  cache.subscribe((e) => {
+    const url = e.query.state.data;
+    if (e.type === "removed" && e.query.queryKey[0] === "art" && typeof url === "string")
+      URL.revokeObjectURL(url);
+  });
+}
+
 /**
  * An image object URL for a server-relative artwork path. Images load with the device's token,
- * as the page and the server have different origins; each address names one image forever.
+ * as the page and the server have different origins. An address names one image forever, so its
+ * query is static: never refetched, which would leave a second object URL.
  */
 export function useArt(path: string | undefined): string | undefined {
   const model = useModel();
+  const qc = useQueryClient();
   const { server, token } = useModelState();
   const url = serverUrl(server?.base, path);
+  useEffect(() => revokeRemovedArt(qc), [qc]);
   const { data } = useQuery({
     queryKey: ["art", url],
     enabled: !!url && !!token,
-    staleTime: Infinity,
-    gcTime: Infinity,
+    staleTime: "static",
     retry: false,
     queryFn: async () => {
       const req = new Request(url!, { headers: { Authorization: `Bearer ${token}` } });
@@ -36,14 +51,40 @@ export function useArt(path: string | undefined): string | undefined {
   return url && data;
 }
 
-/** Pushes the player for what t plays, alone when t says so. */
-export function usePlay() {
+// The screen stacks a push has been made from: a second push from one before it re-renders is
+// a second press of the same key.
+const pushedFrom = new WeakSet<Route[]>();
+
+/**
+ * Pushes the player once per press. A press while the last one's requests are pending does
+ * nothing, and so does an answer that lands after the screens changed.
+ */
+export function usePlayer() {
   const model = useModel();
   const nav = useNav();
-  return (t: Pick<TileData, "play" | "alone">) =>
-    playRoute(model.viewer, t)
-      .then((params) => params && nav.push("player", params))
-      .catch((e) => console.error("Couldn’t play it.", e));
+  const stack = useRef(nav.stack);
+  useEffect(() => {
+    stack.current = nav.stack;
+  });
+  const pending = useRef(false);
+  const push = (params: Params, from: Route[]) => {
+    if (stack.current !== from || pushedFrom.has(from)) return;
+    pushedFrom.add(from);
+    nav.push("player", params);
+  };
+  return {
+    now: (params: Params) => push(params, stack.current),
+    /** What a tile plays, alone when it says so, once the requests deciding it answer. */
+    tile: (t: Pick<TileData, "play" | "alone">) => {
+      if (pending.current) return;
+      pending.current = true;
+      const from = stack.current;
+      playRoute(model.viewer, t)
+        .then((params) => params && push(params, from))
+        .catch((e) => console.error("Couldn’t play it.", e))
+        .finally(() => (pending.current = false));
+    },
+  };
 }
 
 /** Registers fn as the Play key of the element ref holds, for as long as it is mounted. */
@@ -86,10 +127,26 @@ export function useFreshOnReturn(key: unknown[]) {
   useOnReturn(() => void qc.invalidateQueries({ queryKey: key }));
 }
 
-export function Art({ path, className }: { path?: string; className?: string }) {
-  const src = useArt(path);
+/**
+ * lazy loads the image only once it is near the nearest [data-scroll] container's view, or the
+ * window's; everywhere without IntersectionObserver, at once.
+ */
+export function Art(p: { path?: string; className?: string; lazy?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(() => !p.lazy || typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    const el = ref.current;
+    if (near || !el) return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setNear(true), {
+      root: el.closest("[data-scroll]"),
+      rootMargin: "50%",
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
+  const src = useArt(near ? p.path : undefined);
   return (
-    <div className={className ?? "art"}>
+    <div className={p.className ?? "art"} ref={ref}>
       {src ? <img src={src} alt="" draggable={false} /> : null}
     </div>
   );
@@ -103,10 +160,12 @@ export function Bar({ fraction }: { fraction?: number }) {
   ) : null;
 }
 
+/** OK opens the tile's page, or plays what has none, as a video. */
 export function Tile({ tile, wide }: { tile: TileData; wide?: boolean }) {
   const nav = useNav();
-  const play = usePlay();
-  const ref = usePlayKey<HTMLButtonElement>(tile.play && (() => play(tile)));
+  const player = usePlayer();
+  const play = tile.play && (() => player.tile(tile));
+  const ref = usePlayKey<HTMLButtonElement>(play);
   const { open } = tile;
   const watched = (tile.step ?? 0) >= 100;
   return (
@@ -116,10 +175,10 @@ export function Tile({ tile, wide }: { tile: TileData; wide?: boolean }) {
       data-focusable
       data-testid={`tile-${tile.id}`}
       aria-label={tile.title}
-      onClick={() => open && nav.push(open.name, open.params)}
+      onClick={() => (open ? nav.push(open.name, open.params) : play?.())}
     >
       <div className="tile-art">
-        <Art path={tile.art} />
+        <Art path={tile.art} lazy />
         <WatchMark step={tile.step} />
         {watched ? null : <Bar fraction={tile.fraction} />}
       </div>

@@ -30,7 +30,7 @@ export function Search(_: { params: Params }) {
         <div className="entry">{text || <span className="placeholder">Movies and shows</span>}</div>
         <Keyboard value={text} onChange={setText} label="Search" />
       </div>
-      <div className="search-results" aria-live="polite">
+      <div className="search-results" aria-live="polite" data-scroll>
         {!q ? null : found.isPending ? (
           <p className="note">Searching…</p>
         ) : found.isError ? (

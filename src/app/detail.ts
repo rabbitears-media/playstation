@@ -7,12 +7,15 @@ import {
   oneShowProgress,
   playTarget,
   seasonsOf,
+  seasonStep,
   title,
   watchState,
   watchStates,
   type ViewerCtx,
 } from "@rabbit-ears/core/data";
-import { resumeOrStart, type PlayIntent } from "./play-key";
+import { seasonSub } from "@rabbit-ears/core/format";
+import type { TileData } from "./library";
+import { playerParams, resumeOrStart, type PlayIntent } from "./play-key";
 
 type Item = Schemas["Item"];
 type WatchState = Schemas["WatchState"];
@@ -96,3 +99,30 @@ export const seasonTitle = (s: Item) =>
 
 export const yearOf = (i: Item) =>
   i.parsedYear ?? (Number(i.metadata?.releaseDate?.slice(0, 4)) || undefined);
+
+type Params = Record<string, string>;
+
+/** The params of a page opened from a page with params, passing on alone, as from Search. */
+export const onward = (params: Params, id: string): Params =>
+  params.alone === "1" ? { id, alone: "1" } : { id };
+
+/** The player's params for what a page with params plays: alone when opened from Search. */
+export const pagePlayer = (intent: PlayIntent, params: Params) =>
+  playerParams(intent, params.alone === "1");
+
+/** A show page's seasons as tiles, each opening its season's page. */
+export function seasonTiles(p: Extract<Page, { kind: "show" }>, params: Params): TileData[] {
+  return p.seasons.map((s) => {
+    const eps = p.episodes.get(s.id) ?? [];
+    return {
+      id: s.id,
+      title: seasonTitle(s),
+      line: seasonSub(s, eps.length, p.item.metadata?.runtimeMinutes, eps[0]),
+      art: s.posterUrl,
+      step: seasonStep(p.progress, s.id),
+      open: { name: "season", params: onward(params, s.id) },
+      play: { id: s.id, kind: "season" },
+      alone: params.alone === "1",
+    };
+  });
+}

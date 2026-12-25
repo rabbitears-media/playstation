@@ -16,7 +16,7 @@ export function Library({ params }: { params: Params }) {
   useFreshOnReturn(key);
   const tiles = library.data ? libraryTiles(library.data) : [];
   return (
-    <div className="library" data-testid="library">
+    <div className="library" data-testid="library" data-scroll>
       {library.isPending ? (
         <p className="note">Loading…</p>
       ) : library.isError ? (
