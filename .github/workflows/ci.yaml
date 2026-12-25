@@ -1,0 +1,107 @@
+name: ci
+
+# Each job runs `make` targets on Linux; `checks` runs style and lint together,
+# so one run reports both.
+#
+# `branches` is spelled out: a bare `push:` also matches tags.
+#
+# One run at a time per branch, so a burst of pushes does not stack runs; a
+# push that arrives while another waits takes its place.
+on:
+  push:
+    branches: ["**"]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # Each job keeps its own: a cache holds only what the job that first
+      # saved it downloaded.
+      - &npm-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: npm-${{ github.job }}-${{ hashFiles('package-lock.json') }}
+      - run: make deps
+      - run: make -k style lint
+
+  test-unit:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - *npm-cache
+      - run: make deps
+      - run: make test-unit
+
+  build:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The version's N counts every commit, so the clone holds them all.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - *npm-cache
+      - run: make deps
+      - run: make build
+
+  # Whether the repository has the demo server's secrets; the job-level `if`
+  # of smoke cannot read secrets itself.
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          SCREENSHOTS_SERVER: ${{ secrets.SCREENSHOTS_SERVER }}
+          SCREENSHOTS_EMAIL: ${{ secrets.SCREENSHOTS_EMAIL }}
+          SCREENSHOTS_PASSWORD: ${{ secrets.SCREENSHOTS_PASSWORD }}
+        run: |
+          if [ -n "$SCREENSHOTS_SERVER" ] && [ -n "$SCREENSHOTS_EMAIL" ] && [ -n "$SCREENSHOTS_PASSWORD" ]; then
+            echo "ready=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice::smoke skipped: the repository has no SCREENSHOTS_SERVER, SCREENSHOTS_EMAIL and SCREENSHOTS_PASSWORD secrets"
+          fi
+
+  # Against the demo server. The runner's Google Chrome plays H.264, which
+  # Playwright's Chromium cannot.
+  smoke:
+    needs: [checks, demo]
+    if: needs.demo.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - *npm-cache
+      - run: make deps
+      - run: make smoke
+        env:
+          SCREENSHOTS_SERVER: ${{ secrets.SCREENSHOTS_SERVER }}
+          SCREENSHOTS_EMAIL: ${{ secrets.SCREENSHOTS_EMAIL }}
+          SCREENSHOTS_PASSWORD: ${{ secrets.SCREENSHOTS_PASSWORD }}

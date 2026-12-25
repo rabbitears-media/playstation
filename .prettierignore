@@ -6,3 +6,5 @@ package-lock.json
 openapi.yaml
 test/resources
 screenshots
+# Markdown follows the owner's rules (72-dash rules, *italic* footers), which Prettier rewrites.
+*.md

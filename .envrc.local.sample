@@ -1,0 +1,7 @@
+# Copy to .envrc.local.
+#
+# make smoke and make screenshots: the demo server and the adult who signs the
+# TV in and whose profile the shots show.
+export SCREENSHOTS_SERVER=https://rabbit-ears-demo.legitimate.enterprises
+export SCREENSHOTS_EMAIL=replace-me
+export SCREENSHOTS_PASSWORD=replace-me
