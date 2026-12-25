@@ -35,9 +35,10 @@ for development and tests.
   a `data-section` hands focus back to the child last focused in it.
 - `make smoke` runs the Playwright tests in `e2e/` in Google Chrome on the
   app `vite preview` serves, driving it by key presses only, with the demo
-  server that `.envrc.local` names; a test that signs the TV in signs its
-  device out again. `make screenshots` writes the TV store screenshots to
-  `screenshots/tv/` the same way.
+  server that `.envrc.local` names; a run signs the TV and its own adult
+  sign-in out and puts back the watch states it changed. `make screenshots`
+  writes the TV store screenshots to `screenshots/tv/` the same way: `01`,
+  `02`, `03` and `05` of the numbering the other clients' sets share.
 - The version is `M.m.N`: `M.m` from `package.json`'s `version`, which only
   the owner raises, and `N`, the commit count, which the build stamps and
   never commits.

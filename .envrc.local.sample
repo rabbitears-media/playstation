@@ -5,3 +5,6 @@
 export SCREENSHOTS_SERVER=https://rabbit-ears-demo.legitimate.enterprises
 export SCREENSHOTS_EMAIL=replace-me
 export SCREENSHOTS_PASSWORD=replace-me
+# Another server names a movie and a resume point within it.
+# export SCREENSHOTS_MOVIE="Sprite Fright"
+# export SCREENSHOTS_RESUME_MS=168000
