@@ -226,6 +226,17 @@ describe("an entry of a playlist or collection", () => {
     expect(cw.tiles[0].line).toBe("1h 40m left · 4 of 9 in Saga");
   });
 
+  it("opens its page told the container, from the tile and the hero's Details", () => {
+    expect(cw.hero?.open).toEqual({
+      name: "detail",
+      params: { id: EPISODE.id, playlist: PLAYLIST, n: "3" },
+    });
+    expect(cw.tiles[0].open).toEqual({
+      name: "detail",
+      params: { id: MOVIE.id, collection: COLLECTION },
+    });
+  });
+
   it("leaves out On now, as stations do not play here", () => {
     expect(recent.kind).toBe("recently_added");
   });

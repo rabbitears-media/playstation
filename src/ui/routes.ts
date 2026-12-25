@@ -1,9 +1,11 @@
 // Every screen the shell shows, by tab and by pushed route name.
 //
 // Pushed routes and their params, every id a canonical UUID string:
-// - detail {id}: a movie, show, episode or video's page.
-// - season {id}: a season's page, its episodes listed.
-// - player {id, from?, alone?, playlist?, n?, collection?}: plays item id.
+// - detail {id, alone?, playlist?, n?, collection?}: a movie, show, episode or
+//   video's page; its Play passes alone and the container on to the player.
+// - season {id, alone?}: a season's page, its episodes listed.
+// - player {id, from?, alone?, playlist?, n?, collection?, edition?}: plays item id,
+//   in edition when given, else the edition its resume position belongs to.
 //   from "resume" starts at the profile's resume position, else from the
 //   start; alone "1" (from Search) plays only that item, with no Up next of
 //   any kind. playlist with n, its play-order row, or collection plays the

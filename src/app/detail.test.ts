@@ -238,3 +238,42 @@ describe("a page opened from Search", () => {
     expect(onward({ id: SEASON }, E1)).toEqual({ id: E1 });
   });
 });
+
+describe("a page opened from Home's entry of a playlist or collection", () => {
+  const PLAYLIST = "00000000-0000-4000-8000-0000000000b1";
+  const COLLECTION = "00000000-0000-4000-8000-0000000000b2";
+
+  it("plays its own title in the playlist row it was opened in", async () => {
+    const page = await readDetail(viewer([state(MOVIE, 60_000)]), MOVIE);
+    const params = { id: MOVIE, playlist: PLAYLIST, n: "3" };
+    expect(pagePlayer(pagePlay(page!)!.intent, params)).toEqual({
+      id: MOVIE,
+      from: "resume",
+      playlist: PLAYLIST,
+      n: "3",
+    });
+  });
+
+  it("plays its own title in the collection it was opened in, unless alone", async () => {
+    const page = await readDetail(viewer([]), MOVIE);
+    const intent = pagePlay(page!)!.intent;
+    expect(pagePlayer(intent, { id: MOVIE, collection: COLLECTION })).toEqual({
+      id: MOVIE,
+      from: "start",
+      collection: COLLECTION,
+    });
+    expect(pagePlayer(intent, { id: MOVIE, collection: COLLECTION, alone: "1" })).toEqual({
+      id: MOVIE,
+      from: "start",
+      alone: "1",
+    });
+  });
+
+  it("plays another title, as a show's next episode, outside it", async () => {
+    const page = await readDetail(viewer([state(E1, 0, true)], E2), SHOW);
+    expect(pagePlayer(pagePlay(page!)!.intent, { id: SHOW, collection: COLLECTION })).toEqual({
+      id: E2,
+      from: "start",
+    });
+  });
+});

@@ -260,7 +260,7 @@ function EpisodeRow(p: {
       onClick={() => nav.push("detail", onward(p.params, e.id))}
     >
       <div className="episode-art">
-        <Art path={e.posterUrl ?? e.backdropUrl} />
+        <Art path={e.posterUrl ?? e.backdropUrl} lazy />
         <WatchMark step={step} />
         {step < 100 ? <Bar fraction={resumeFraction(state, (minutes ?? 0) * 60_000)} /> : null}
       </div>

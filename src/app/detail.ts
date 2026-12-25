@@ -15,7 +15,7 @@ import {
 } from "@rabbit-ears/core/data";
 import { seasonSub } from "@rabbit-ears/core/format";
 import type { TileData } from "./library";
-import { playerParams, resumeOrStart, type PlayIntent } from "./play-key";
+import { containerFrom, playerParams, resumeOrStart, type PlayIntent } from "./play-key";
 
 type Item = Schemas["Item"];
 type WatchState = Schemas["WatchState"];
@@ -106,9 +106,14 @@ type Params = Record<string, string>;
 export const onward = (params: Params, id: string): Params =>
   params.alone === "1" ? { id, alone: "1" } : { id };
 
-/** The player's params for what a page with params plays: alone when opened from Search. */
-export const pagePlayer = (intent: PlayIntent, params: Params) =>
-  playerParams(intent, params.alone === "1");
+/**
+ * The player's params for what a page with params plays: alone when opened from Search, else in
+ * the playlist row or collection the page was opened in, when it plays the page's own title.
+ */
+export const pagePlayer = (intent: PlayIntent, params: Params) => {
+  const at = intent.id === params.id ? containerFrom(params) : undefined;
+  return playerParams(at ? { ...intent, in: at } : intent, params.alone === "1");
+};
 
 /** A show page's seasons as tiles, each opening its season's page. */
 export function seasonTiles(p: Extract<Page, { kind: "show" }>, params: Params): TileData[] {

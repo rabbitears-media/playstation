@@ -23,7 +23,7 @@ import {
 import { placeIn } from "@rabbit-ears/core/progress";
 import { titleStep } from "@rabbit-ears/core/watched";
 import { pageOf, type TileData } from "./library";
-import type { Container, Playable } from "./play-key";
+import { containerParams, type Container, type Playable } from "./play-key";
 import { showStep, stateStep } from "./watch-mark";
 
 type Row = Schemas["HomeRow"];
@@ -119,6 +119,12 @@ const containerIn = (e: Entry): Container | undefined =>
       ? { collection: e.collection.id }
       : undefined;
 
+/** The entry's page, told the container its Play/Resume plays the title in. */
+const pageIn = (e: Entry): TileData["open"] => {
+  const page = e.item && pageOf(e.item);
+  return page && { ...page, params: { ...page.params, ...containerParams(containerIn(e)) } };
+};
+
 const playableOf = (e: Entry): Playable | undefined => {
   const at = containerIn(e);
   const p = e.item
@@ -140,7 +146,7 @@ export function entryTile(e: Entry, o: { wide?: boolean; inProgress?: boolean } 
     art: item ? artKey(item, o.wide) : (video?.posterUrl ?? station?.imageUrl),
     step: entryStep(e),
     fraction: fractionOf(e),
-    open: item && pageOf(item),
+    open: pageIn(e),
     play: playableOf(e),
   };
 }
@@ -172,7 +178,7 @@ export function heroOf(e: Entry): Hero | undefined {
     place: where && placeIn(where.progress, where.name),
     art: e.item ? artKey(e.item, true) : e.video?.posterUrl,
     fraction: fractionOf(e),
-    open: e.item && pageOf(e.item),
+    open: pageIn(e),
     in: containerIn(e),
   };
 }

@@ -57,7 +57,8 @@ const pushedFrom = new WeakSet<Route[]>();
 
 /**
  * Pushes the player once per press. A press while the last one's requests are pending does
- * nothing, and so does an answer that lands after the screens changed.
+ * nothing, and so does an answer that lands after the screens changed or the tab did, unmounting
+ * the pressed screen.
  */
 export function usePlayer() {
   const model = useModel();
@@ -66,9 +67,16 @@ export function usePlayer() {
   useEffect(() => {
     stack.current = nav.stack;
   });
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const pending = useRef(false);
   const push = (params: Params, from: Route[]) => {
-    if (stack.current !== from || pushedFrom.has(from)) return;
+    if (!mounted.current || stack.current !== from || pushedFrom.has(from)) return;
     pushedFrom.add(from);
     nav.push("player", params);
   };
@@ -199,7 +207,7 @@ export function TileRow(p: {
   return (
     <section className="tile-row" data-testid={p.testid} aria-label={p.title}>
       <h2 className="row-title">{p.title}</h2>
-      <div className="strip" data-section>
+      <div className="strip" data-section data-scroll>
         {p.tiles.map((t) => (
           <Tile key={t.id} tile={t} wide={p.wide} />
         ))}

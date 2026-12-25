@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup } from "@testing-library/react";
 import { ADULT, FakeServer, json, testModel } from "../app/test-server";
 import { ModelContext } from "./model-context";
 import { NavProvider, useNav } from "./nav";
-import { usePlayer } from "./tiles";
+import { Tile, usePlayer } from "./tiles";
 
 const MOVIE = "00000000-0000-4000-8000-000000000001";
+const VIDEO = "00000000-0000-4000-8000-000000000002";
 const AT = "2026-12-24T00:00:00Z";
 
 function Probe() {
@@ -25,12 +27,25 @@ function Probe() {
         twice
       </button>
       <button onClick={() => nav.push("detail", { id: MOVIE })}>open</button>
-      <output>{nav.stack.map((r) => r.name).join(" ")}</output>
+      <Tile tile={{ id: VIDEO, title: "video", line: "", play: { id: VIDEO, kind: "video" } }} />
     </>
   );
 }
 
-/** Probe over a server whose watch state answers only once released. */
+/** Probe, as a tab another tab can replace, over the screens pushed and their params. */
+function Screens() {
+  const nav = useNav();
+  const [tab, setTab] = useState(true);
+  return (
+    <>
+      {tab ? <Probe /> : null}
+      <button onClick={() => setTab(false)}>other tab</button>
+      <output>{nav.stack.map((r) => `${r.name} ${JSON.stringify(r.params)}`).join(", ")}</output>
+    </>
+  );
+}
+
+/** Screens over a server whose watch state answers only once released. */
 function setup() {
   let release = () => {};
   const server = new FakeServer().on(
@@ -56,13 +71,14 @@ function setup() {
     <ModelContext.Provider value={model}>
       <QueryClientProvider client={new QueryClient()}>
         <NavProvider>
-          <Probe />
+          <Screens />
         </NavProvider>
       </QueryClientProvider>
     </ModelContext.Provider>,
   );
   const settle = () => act(() => new Promise((r) => setTimeout(r, 0)));
-  return { server, release: () => release(), settle, stack: () => screen.getByRole("status") };
+  const stack = () => screen.getByRole("status").textContent;
+  return { server, release: () => release(), settle, stack };
 }
 
 afterEach(cleanup);
@@ -75,7 +91,7 @@ describe("usePlayer", () => {
     await settle();
     release();
     await settle();
-    expect(stack().textContent).toBe("player");
+    expect(stack()).toBe(`player {"id":"${MOVIE}","from":"resume"}`);
     expect(server.keys()).toEqual([`GET /profiles/${ADULT}/watch-state/${MOVIE}`]);
   });
 
@@ -86,12 +102,32 @@ describe("usePlayer", () => {
     await settle();
     release();
     await settle();
-    expect(stack().textContent).toBe("detail");
+    expect(stack()).toBe(`detail {"id":"${MOVIE}"}`);
+  });
+
+  it("pushes nothing when the tab changed before the answer", async () => {
+    const { release, settle, stack } = setup();
+    fireEvent.click(screen.getByText("tile"));
+    fireEvent.click(screen.getByText("other tab"));
+    await settle();
+    release();
+    await settle();
+    expect(stack()).toBe("");
   });
 
   it("pushes once for two pushes before the screen draws again", () => {
     const { stack } = setup();
     fireEvent.click(screen.getByText("twice"));
-    expect(stack().textContent).toBe("player");
+    expect(stack()).toBe(`player {"id":"${MOVIE}","from":"start"}`);
+  });
+});
+
+describe("Tile", () => {
+  it("plays on OK what has no page, as a video", async () => {
+    const { server, settle, stack } = setup();
+    fireEvent.click(screen.getByRole("button", { name: "video" }));
+    await settle();
+    expect(stack()).toBe(`player {"id":"${VIDEO}","from":"start"}`);
+    expect(server.keys()).toContain(`GET /profiles/${ADULT}/watch-state/${VIDEO}`);
   });
 });

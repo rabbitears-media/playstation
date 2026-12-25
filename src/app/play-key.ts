@@ -36,12 +36,20 @@ export const resumeOrStart = (id: string, w: WatchState | undefined): PlayIntent
   from: inProgress(w) ? "resume" : "start",
 });
 
-const containerParams = (c: Container | undefined): Record<string, string> =>
+/** A container as route params, the player's and a page's alike. */
+export const containerParams = (c: Container | undefined): Record<string, string> =>
   !c
     ? {}
     : "playlist" in c
       ? { playlist: c.playlist, n: String(c.n) }
       : { collection: c.collection };
+
+export const containerFrom = (params: Record<string, string>): Container | undefined =>
+  params.playlist && params.n
+    ? { playlist: params.playlist, n: Number(params.n) }
+    : params.collection
+      ? { collection: params.collection }
+      : undefined;
 
 /** The player route's params; alone, as from Search, lets nothing follow it, its container either. */
 export const playerParams = (p: PlayIntent, alone = false): Record<string, string> =>
