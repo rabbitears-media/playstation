@@ -1,7 +1,7 @@
 import type { Schemas } from "@rabbit-ears/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Playback } from "../platform/platform";
-import { play, REPORT_MS, startAt, type PlayOptions } from "./playback";
+import { play, REPORT_MS, START_WINDOW_MS, startAt, type PlayOptions } from "./playback";
 import { ADULT, BASE, FakeServer, failure, json, none, testModel } from "./test-server";
 
 const ITEM = "c0000000-0000-4000-8000-000000000001";
@@ -39,8 +39,8 @@ const snap = {
 /** A <video> whose clock and pause the test sets, as a browser's would move them. */
 function fakeVideo() {
   const v = document.createElement("video");
-  const state = { paused: true, currentTime: 0, duration: NaN, ended: false };
-  for (const k of ["paused", "currentTime", "duration", "ended"] as const)
+  const state = { paused: true, currentTime: 0, duration: NaN, ended: false, readyState: 0 };
+  for (const k of ["paused", "currentTime", "duration", "ended", "readyState"] as const)
     Object.defineProperty(v, k, {
       get: () => state[k],
       set: (x) => ((state as Record<string, unknown>)[k] = x),
@@ -60,18 +60,24 @@ function fakeVideo() {
 function setup(server: FakeServer, over: Partial<PlayOptions> = {}) {
   const model = testModel(server, "token");
   const { v, state } = fakeVideo();
-  const loads: { url: string; stream: Schemas["PlaybackStream"]; failed: (r: string) => void }[] =
-    [];
+  const loads: {
+    url: string;
+    stream: Schemas["PlaybackStream"];
+    failed: (r: string) => void;
+    release: () => void;
+  }[] = [];
   const released = vi.fn();
   const playback: Playback = {
     snapshot: async () => snap,
     load: (_video, url, s, failed) => {
-      loads.push({ url, stream: s, failed });
-      return released;
+      const release = vi.fn(() => released());
+      loads.push({ url, stream: s, failed, release });
+      return release;
     },
   };
   const ended = vi.fn();
   const failed = vi.fn();
+  const hide = { fn: () => {}, unsubscribed: false };
   const playing = play({
     api: model.api,
     base: BASE,
@@ -81,9 +87,14 @@ function setup(server: FakeServer, over: Partial<PlayOptions> = {}) {
     device: "PlayStation",
     ended,
     failed,
+    onHide: (fn) => {
+      hide.fn = fn;
+      return () => void (hide.unsubscribed = true);
+    },
+    fetch: server.fetch,
     ...over,
   });
-  return { v, state, loads, released, ended, failed, playing };
+  return { v, state, loads, released, ended, failed, playing, hide };
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -213,5 +224,154 @@ describe("play", () => {
     const { failed } = setup(server);
     await settle();
     expect(failed).toHaveBeenCalledWith("This title can’t play on this PlayStation.");
+  });
+});
+
+describe("play's recovery, subtitles and containers", () => {
+  const blobs: Blob[] = [];
+  const kept = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+  const revoked: string[] = [];
+  beforeEach(() => {
+    vi.useFakeTimers();
+    blobs.length = 0;
+    revoked.length = 0;
+    URL.createObjectURL = (b: Blob) => `blob:${blobs.push(b)}`;
+    URL.revokeObjectURL = (u: string) => void revoked.push(u);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    Object.assign(URL, { createObjectURL: kept.create, revokeObjectURL: kept.revoke });
+  });
+
+  const EVENTS = `POST /playback/sessions/${S1}/events`;
+
+  it("starts a session the server ended only once until the new one answers", async () => {
+    const server = new FakeServer()
+      .on("POST /playback/sessions", json(stream(S1), 201), json(stream(S2), 201))
+      .on(EVENTS, failure(404, "not_found", "Ended."))
+      .on(`POST /playback/sessions/${S2}/events`, failure(404, "not_found", "Ended."));
+    const { loads, failed } = setup(server);
+    await settle();
+    loads[0].failed("network error");
+    await settle();
+    loads[1].failed("network error");
+    await settle();
+    expect(server.keys().filter((k) => k === "POST /playback/sessions")).toHaveLength(2);
+    expect(loads).toHaveLength(2);
+    expect(failed).toHaveBeenCalledWith("Ended.");
+  });
+
+  it("releases the failed player before loading the next plan entry", async () => {
+    const server = new FakeServer()
+      .on("POST /playback/sessions", json(stream(S1), 201))
+      .on(EVENTS, json({ action: "restart", stream: stream(S1, { streamKind: "hls" }) }));
+    const { loads } = setup(server);
+    await settle();
+    loads[0].failed("decode error");
+    await settle();
+    expect(loads[0].release).toHaveBeenCalledOnce();
+    expect(loads[1].release).not.toHaveBeenCalled();
+  });
+
+  it("fails over a stream that shows no frame within the start window, and not one that does", async () => {
+    const server = new FakeServer()
+      .on("POST /playback/sessions", json(stream(S1), 201))
+      .on(EVENTS, json({ action: "restart", stream: stream(S1, { streamKind: "hls" }) }));
+    const { v, state, loads } = setup(server);
+    await settle();
+    await vi.advanceTimersByTimeAsync(START_WINDOW_MS - 1);
+    expect(bodies(server, EVENTS)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(bodies(server, EVENTS)).toEqual([
+      { kind: "client_failure", positionMs: 0, reason: "Playback did not start within 30 s" },
+    ]);
+    expect(loads).toHaveLength(2);
+    state.readyState = 2;
+    v.dispatchEvent(new Event("loadeddata"));
+    await vi.advanceTimersByTimeAsync(2 * START_WINDOW_MS);
+    expect(bodies(server, EVENTS)).toHaveLength(1);
+  });
+
+  it("draws the chosen sidecar as a shown track, SRT as WebVTT, and draws again on a restart", async () => {
+    const sub = (trackId: string, more = {}) => ({
+      trackId,
+      language: "eng",
+      format: "srt" as const,
+      forced: false,
+      url: `/api/v2/streams/k/0/subtitles/${trackId}.vtt`,
+      ...more,
+    });
+    const T1 = "70000000-0000-4000-8000-000000000001";
+    const T2 = "70000000-0000-4000-8000-000000000002";
+    const server = new FakeServer()
+      .on(
+        "POST /playback/sessions",
+        json(stream(S1, { sidecars: [sub(T1, { forced: true }), sub(T2)] }), 201),
+      )
+      .on(
+        EVENTS,
+        json({
+          action: "restart",
+          stream: stream(S1, { sidecars: [sub(T1, { forced: true, format: "webvtt" })] }),
+        }),
+      )
+      .on(`GET /streams/k/0/subtitles/${T1}.vtt`, new Response("WEBVTT\n\nforced"))
+      .on(
+        `GET /streams/k/0/subtitles/${T2}.vtt`,
+        new Response("1\r\n00:00:01,500 --> 00:00:02,000\r\nHi\r\n"),
+      );
+    const { v, loads } = setup(server);
+    await settle();
+    const tracks = () =>
+      [...v.querySelectorAll("track")].map((t) => [t.src, t.kind, t.srclang, t.default]);
+    expect(tracks()).toEqual([
+      ["blob:1", "subtitles", "eng", false],
+      ["blob:2", "subtitles", "eng", true],
+    ]);
+    expect(await blobs[1].text()).toBe("WEBVTT\n\n1\n00:00:01.500 --> 00:00:02.000\nHi\n");
+    // Only a forced track: it shows.
+    loads[0].failed("decode error");
+    await settle();
+    expect(revoked).toEqual(["blob:1", "blob:2"]);
+    expect(tracks()).toEqual([["blob:3", "subtitles", "eng", true]]);
+    expect(await blobs[2].text()).toBe("WEBVTT\n\nforced");
+  });
+
+  it("reports the position as the app hides, outliving the page, and stops hearing it on close", async () => {
+    const kept: string[] = [];
+    const server = new FakeServer()
+      .on("POST /playback/sessions", json(stream(S1), 201))
+      .on(`PUT /playback/sessions/${S1}/position`, none())
+      .on(`DELETE /playback/sessions/${S1}`, none());
+    const inner = server.fetch;
+    server.fetch = (req) => {
+      if (req.keepalive) kept.push(req.method);
+      return inner(req);
+    };
+    const { state, hide, playing } = setup(server);
+    await settle();
+    state.currentTime = 12;
+    hide.fn();
+    await settle();
+    expect(bodies(server, `PUT /playback/sessions/${S1}/position`)).toEqual([
+      { positionMs: 12_000, paused: false },
+    ]);
+    expect(kept).toEqual(["PUT"]);
+    await playing.close();
+    expect(hide.unsubscribed).toBe(true);
+  });
+
+  it("plays in the playlist row or collection it was started in", async () => {
+    const PL = "90000000-0000-4000-8000-000000000001";
+    const server = new FakeServer().on("POST /playback/sessions", json(stream(S1), 201));
+    setup(server, {
+      start: { profileId: ADULT, itemId: ITEM, positionMs: 0, playlistId: PL, index: 3 },
+    });
+    setup(server, { start: { profileId: ADULT, itemId: ITEM, positionMs: 0, collectionId: PL } });
+    await settle();
+    expect(bodies(server, "POST /playback/sessions")).toEqual([
+      { profileId: ADULT, itemId: ITEM, positionMs: 0, playlistId: PL, index: 3, snapshot: snap },
+      { profileId: ADULT, itemId: ITEM, positionMs: 0, collectionId: PL, snapshot: snap },
+    ]);
   });
 });

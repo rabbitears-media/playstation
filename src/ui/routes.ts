@@ -3,9 +3,11 @@
 // Pushed routes and their params, every id a canonical UUID string:
 // - detail {id}: a movie, show, episode or video's page.
 // - season {id}: a season's page, its episodes listed.
-// - player {id, from?, alone?}: plays item id. from "resume" starts at the
-//   profile's resume position, else from the start; alone "1" (from Search)
-//   plays only that item, with no Up next of any kind.
+// - player {id, from?, alone?, playlist?, n?, collection?}: plays item id.
+//   from "resume" starts at the profile's resume position, else from the
+//   start; alone "1" (from Search) plays only that item, with no Up next of
+//   any kind. playlist with n, its play-order row, or collection plays the
+//   item in that container, which moves the profile's progress through it.
 import type { ComponentType } from "react";
 import type { Params } from "./nav";
 import { Detail, Season } from "./screens/detail";

@@ -2,7 +2,8 @@
 // the picture is paused, the title, the time played and left, and the seek
 // bar. OK and Play pause and play; left and right skip by the profile's
 // amounts; Back leaves, ending the session where it is. At the end, Up next
-// counts down to what the server plays next, unless the title plays alone.
+// counts down to what the server plays next, in the playlist or collection the
+// title plays in, unless the title plays alone.
 import { ok } from "@rabbit-ears/core";
 import { NEXT_UP } from "@rabbit-ears/core/copy";
 import { epCode, epTitle, setAutoplay, title } from "@rabbit-ears/core/data";
@@ -10,7 +11,13 @@ import { clock, join } from "@rabbit-ears/core/format";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { play, startAt } from "../../app/playback";
-import { COUNTDOWN_SECONDS, nextUp } from "../../app/up-next";
+import {
+  COUNTDOWN_SECONDS,
+  nextParams,
+  nextUp,
+  type Container,
+  type Next,
+} from "../../app/up-next";
 import { focusFirst } from "../focus";
 import { useAction } from "../input";
 import { useModel, useModelState } from "../model-context";
@@ -22,11 +29,17 @@ const IDLE_MS = 5000;
 /** Skips held or pressed in a row add up; the picture moves once they pause this long. */
 const SETTLE_MS = 600;
 
-type Next = NonNullable<Awaited<ReturnType<typeof nextUp>>>;
+/** The route's playlist with n, its play-order row, or collection. */
+const containerOf = (playlist?: string, n?: string, collection?: string): Container =>
+  playlist
+    ? { playlistId: playlist, index: n === undefined ? undefined : Number(n) }
+    : collection
+      ? { collectionId: collection }
+      : {};
 
 export function Player({ params }: { params: Params }) {
   // Up next replaces this screen with the next title's, which starts afresh.
-  return <PlayerScreen key={`${params.id} ${params.from}`} params={params} />;
+  return <PlayerScreen key={JSON.stringify(params)} params={params} />;
 }
 
 function PlayerScreen({ params }: { params: Params }) {
@@ -46,7 +59,7 @@ function PlayerScreen({ params }: { params: Params }) {
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const profile = me?.profiles.find((p) => p.id === profileId);
-  const { id, from, alone } = params;
+  const { id, from, alone, playlist, n, collection } = params;
   const { pop, replace } = nav;
 
   const item = useQuery({
@@ -57,20 +70,23 @@ function PlayerScreen({ params }: { params: Params }) {
   useEffect(() => {
     const v = video.current!;
     let left = false;
+    const where = containerOf(playlist, n, collection);
     const playing = play({
       api: model.api,
       base: server!.base,
       playback: model.platform.playback,
       video: v,
-      start: { profileId: profileId!, itemId: id, positionMs: startAt(from) },
+      start: { profileId: profileId!, itemId: id, positionMs: startAt(from), ...where },
       device: model.platform.deviceName,
       ended: async () => {
-        const n = await nextUp(model.viewer, id, alone === "1");
+        const up = await nextUp(model.viewer, id, alone === "1", where);
         if (left) return;
-        if (n) setNext(n);
+        if (up) setNext(up);
         else pop();
       },
       failed: setError,
+      onHide: model.platform.lifecycle.onHide,
+      fetch: model.platform.fetch,
     });
     const paint = () =>
       setPos({
@@ -81,6 +97,15 @@ function PlayerScreen({ params }: { params: Params }) {
     const listen = { signal: off.signal };
     v.addEventListener("timeupdate", paint, listen);
     v.addEventListener("durationchange", paint, listen);
+    // A first frame shows the controls, paused when the device refused to start playing.
+    v.addEventListener(
+      "loadeddata",
+      () => {
+        setStarted(true);
+        setPaused(v.paused);
+      },
+      listen,
+    );
     // The controls' fade counts from when the picture starts, not from while it loads.
     v.addEventListener(
       "playing",
@@ -98,10 +123,12 @@ function PlayerScreen({ params }: { params: Params }) {
       off.abort();
       clearTimeout(idle.current);
       clearTimeout(settle.current);
-      // Tiles' watched marks refresh once the server has the final position.
-      void playing.close().finally(() => queries.invalidateQueries());
+      // Watched marks refresh once the server has the final position; artwork stays as it is.
+      void playing
+        .close()
+        .finally(() => queries.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "art" }));
     };
-  }, [model, server, profileId, id, from, alone, pop, queries]);
+  }, [model, server, profileId, id, from, alone, playlist, n, collection, pop, queries]);
 
   // A card takes focus as it shows.
   useEffect(() => {
@@ -140,8 +167,8 @@ function PlayerScreen({ params }: { params: Params }) {
   };
 
   const playNext = useCallback(
-    () => next && replace("player", { id: next.itemId, from: "start" }),
-    [next, replace],
+    () => next && replace("player", nextParams(next, containerOf(playlist, n, collection))),
+    [next, replace, playlist, n, collection],
   );
 
   useAction((a) => {
@@ -154,7 +181,9 @@ function PlayerScreen({ params }: { params: Params }) {
     }
     poke();
     if (!started) {
+      // OK starts a stream the device would not start by itself.
       if (a === "back") pop();
+      else if (a === "select" || a === "playPause") void video.current!.play().catch(() => {});
       return true;
     }
     switch (a) {

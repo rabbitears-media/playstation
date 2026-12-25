@@ -1,26 +1,39 @@
 // One playback session against the server, as the web client's, trimmed to
 // items: started with the device's snapshot, its position reported every
 // REPORT_MS while playing and as it pauses, ended with the final position. A
-// player failure walks the server's plan, and a session the server ended
-// starts again where the player is.
+// player failure, or a stream that shows no frame within START_WINDOW_MS,
+// walks the server's plan, and a session the server ended starts again where
+// the player is. Text subtitles are the stream's sidecars, drawn as <track>s.
 import { ApiError, ok, serverUrl, type Api, type Schemas } from "@rabbit-ears/core";
-import type { Playback } from "../platform/platform";
+import { language } from "@rabbit-ears/core/format";
+import type { Lifecycle, Playback } from "../platform/platform";
 
 type Stream = Schemas["PlaybackStream"];
 type Update = Schemas["PlaybackUpdate"];
 
 export const REPORT_MS = 5000;
+/** How long a stream may go without a frame before it counts as failed, as on the web. */
+export const START_WINDOW_MS = 30_000;
 
 const whole = (ms: number) => Math.max(0, Math.round(ms));
 
 /** The start position a play asks for: none resumes from the profile's watch state. */
 export const startAt = (from: string | undefined) => (from === "resume" ? undefined : 0);
 
+/** SRT to WebVTT, since <track> reads only the latter. */
+export const srtToVtt = (srt: string) =>
+  "WEBVTT\n\n" + srt.replace(/\r/g, "").replace(/(\d\d:\d\d:\d\d),(\d{3})/g, "$1.$2");
+
 export interface Start {
   profileId: string;
   itemId: string;
   /** Absent resumes from the profile's watch state. */
   positionMs?: number;
+  /** A playlist the item plays from, with index, its play-order row; this moves its progress. */
+  playlistId?: string;
+  index?: number;
+  /** A collection the movie plays in, which moves the profile's progress through it. */
+  collectionId?: string;
   snapshot: () => Promise<Schemas["CapabilitySnapshot"]>;
 }
 
@@ -41,6 +54,9 @@ export class PlaybackSession {
           profileId: this.o.profileId,
           itemId: this.o.itemId,
           positionMs,
+          playlistId: this.o.playlistId,
+          index: this.o.playlistId ? this.o.index : undefined,
+          collectionId: this.o.collectionId,
           snapshot: await this.o.snapshot(),
         },
       }),
@@ -52,11 +68,12 @@ export class PlaybackSession {
     return { params: { path: { sessionId: this.stream!.sessionId } } };
   }
 
-  /** Answers the HTTP status, 404 once the server has ended the session. */
-  async position(positionMs: number, paused = false): Promise<number> {
+  /** Answers the HTTP status, 404 once the server has ended the session; keepalive outlives the page. */
+  async position(positionMs: number, paused = false, keepalive = false): Promise<number> {
     const { response } = await this.api.PUT("/playback/sessions/{sessionId}/position", {
       ...this.path,
       body: { positionMs: whole(positionMs), paused },
+      keepalive,
     });
     if (response.ok) this.again = false;
     return response.status;
@@ -123,6 +140,10 @@ export interface PlayOptions {
   ended(): void;
   /** Nothing plays; message says why. */
   failed(message: string): void;
+  /** The app going to the background, when the position is reported. */
+  onHide: Lifecycle["onHide"];
+  /** Reads the sidecars; the global fetch when absent. */
+  fetch?: (req: Request) => Promise<Response>;
 }
 
 export interface Playing {
@@ -137,7 +158,12 @@ export function play(o: PlayOptions): Playing {
     ...o.start,
     snapshot: () => o.playback.snapshot(o.base),
   });
+  const get = o.fetch ?? ((req: Request) => fetch(req));
   let release = () => {};
+  // Bumped by every attach; sidecars read for an older one are dropped.
+  let gen = 0;
+  let tracks: HTMLTrackElement[] = [];
+  let startTimer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   // The title played to its end and the session ended there.
   let finished = false;
@@ -162,15 +188,63 @@ export function play(o: PlayOptions): Playing {
     );
   };
 
-  const attach = (stream: Stream) => {
+  const dropTracks = () => {
+    tracks.forEach((t) => (URL.revokeObjectURL(t.src), t.remove()));
+    tracks = [];
+  };
+  const unload = () => {
+    gen++;
+    clearTimeout(startTimer);
+    dropTracks();
     release();
     release = () => {};
+  };
+
+  const attach = (stream: Stream) => {
+    unload();
     const url = serverUrl(o.base, stream.streamUrl);
     if (!url) return say(new Error("The stream is not on this server."));
     startMs = stream.positionMs > 0 ? stream.positionMs : undefined;
     release = o.playback.load(video, url, stream, (reason) => void fail(reason));
+    startTimer = setTimeout(() => {
+      if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA)
+        void fail(`Playback did not start within ${START_WINDOW_MS / 1000} s`);
+    }, START_WINDOW_MS);
     void video.play().catch(() => {});
+    void sidecars(stream, gen);
   };
+
+  /**
+   * Draws the stream's sidecars, the chosen track shown, else the forced one the server picks
+   * when the profile has no subtitle language. Each is read into a blob URL, so a <track> needs no
+   * CORS; one that cannot be read is left out.
+   */
+  async function sidecars(stream: Stream, mine: number) {
+    const shown = stream.sidecars.find((sc) => !sc.forced) ?? stream.sidecars[0];
+    const made: HTMLTrackElement[] = [];
+    for (const sc of stream.sidecars) {
+      const url = serverUrl(o.base, sc.url);
+      const text =
+        url &&
+        (await get(new Request(url))
+          .then((r) => (r.ok ? r.text() : undefined))
+          .catch(() => undefined));
+      if (text === undefined) continue;
+      const tr = document.createElement("track");
+      tr.kind = "subtitles";
+      tr.src = URL.createObjectURL(
+        new Blob([sc.format === "srt" ? srtToVtt(text) : text], { type: "text/vtt" }),
+      );
+      tr.srclang = sc.language ?? "";
+      tr.label = sc.title || (sc.language ? language(sc.language) : "Subtitles");
+      tr.default = sc === shown;
+      made.push(tr);
+    }
+    if (mine !== gen || closed) return made.forEach((t) => URL.revokeObjectURL(t.src));
+    video.append(...made);
+    tracks = made;
+    for (const t of made) if (t.track) t.track.mode = t.default ? "showing" : "hidden";
+  }
 
   // Closed while the server was starting it: the session ends unplayed.
   const restarted = (stream: Stream) => (closed ? void s.end().catch(() => {}) : attach(stream));
@@ -189,6 +263,7 @@ export function play(o: PlayOptions): Playing {
   }
 
   const moved = () => video.currentTime > 0 && (startMs = undefined);
+  on("loadeddata", () => clearTimeout(startTimer));
   on("timeupdate", moved);
   on("seeked", moved);
   // A pause is reported once, as it pauses, so the watch state stays still while paused.
@@ -217,6 +292,12 @@ export function play(o: PlayOptions): Playing {
     if (!video.paused && !busy && !closed && !finished) void s.position(here()).catch(() => {});
   }, REPORT_MS);
 
+  // What is reported as the app hides: it may not come back to report again.
+  const unhide = o.onHide(() => {
+    if (s.stream && !busy && !closed && !finished)
+      void s.position(here(), video.paused, true).catch(() => {});
+  });
+
   s.start().then(restarted, say);
 
   return {
@@ -225,9 +306,10 @@ export function play(o: PlayOptions): Playing {
       closed = true;
       clearInterval(timer);
       off.abort();
+      unhide();
       const at = here();
       video.pause();
-      release();
+      unload();
       if (!finished) await s.end(at).catch(() => {});
     },
   };
