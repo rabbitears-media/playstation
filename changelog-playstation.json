@@ -2,8 +2,8 @@
   {
     "date": "2026-12-28",
     "changes": [
-      "When this app and your server are releases that can't work together, opening the app says which one to update and names both versions, with Try again and Sign out, and signing in or linking says the same. Before, the app could show an error it didn't explain, or nothing at all.",
-      "A page in front of your server that refuses with its own sign-in, such as a proxy's, no longer signs this PlayStation out; the app treats the server as out of reach."
+      "When this app and your server can't work together, the app says which to update.",
+      "A proxy's sign-in page in front of your server no longer signs you out."
     ]
   },
   {
@@ -11,12 +11,12 @@
     "changes": [
       "Rabbit Ears comes to PlayStation.",
       "Needs Rabbit Ears server 0.60.0 or later.",
-      "Connect to your server by its address, then sign in with a code you approve on a phone or computer already signed in to Rabbit Ears.",
+      "Connect by your server's address, then sign in with a code from another device.",
       "Who's watching picks the profile to browse as.",
-      "Home, TV and Movies list your libraries, and every movie, show, season and episode has its own page.",
+      "Home, TV and Movies list your libraries, and every title has its own page.",
       "Play starts a title, or resumes it where you left off.",
-      "The player offers Skip Intro and Skip Credits during a title's intro and credits once the server has found them, or skips them by itself as the profile is set to. Skipping credits that run to the end goes on to what's up next.",
-      "Search finds titles across your libraries, and plays the one you pick on its own."
+      "The player offers Skip Intro and Skip Credits, or skips as the profile is set.",
+      "Search finds titles across your libraries and plays the one you pick alone."
     ]
   }
 ]
