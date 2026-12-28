@@ -1,6 +1,7 @@
 // Who's watching: the household's profiles, and making one the device's
 // active profile on the server, which checks its PIN when it has one.
 import { ApiError, ok, type Schemas } from "@rabbit-ears/core";
+import { MismatchError, refusedOwn, unauthorized, Unreadable, usableMe } from "./mismatch";
 import type { Model } from "./model";
 
 export type Profile = Schemas["Account"];
@@ -9,10 +10,11 @@ export type Profile = Schemas["Account"];
 export const profilesOf = (me: Schemas["Me"]): Profile[] =>
   me.profiles.filter((p) => !p.pending && !p.revokedAt);
 
-const unauthorized = (e: unknown) => e instanceof ApiError && e.status === 401;
-
-/** p's outcome; a 401 means the server no longer takes the device's token, which signs it out here. */
-async function signingOutOn401<T>(model: Model, p: Promise<T>): Promise<T> {
+/**
+ * p's outcome; the server's own unauthorized means it no longer takes the device's token, which
+ * signs it out here. A proxy's 401, not in the server's error format, does not.
+ */
+async function signingOutOnUnauthorized<T>(model: Model, p: Promise<T>): Promise<T> {
   try {
     return await p;
   } catch (e) {
@@ -24,20 +26,37 @@ async function signingOutOn401<T>(model: Model, p: Promise<T>): Promise<T> {
 /**
  * Locks the device at Who's watching, as the server asks as it shows, then reads who the device
  * may switch to. The lock is answered before any profile can be picked, so it never lands after
- * an unlock; one refused otherwise than 401 leaves the device as it was.
+ * an unlock; one refused otherwise than the server's unauthorized leaves the device as it was.
+ * A Me that can't be used, or the server's own refusal of it, throws MismatchError when the
+ * server's Health names one; else as out of reach. Either way the sign-in is kept.
  */
 export async function openWho(model: Model): Promise<Schemas["Me"]> {
-  await signingOutOn401(model, ok(model.api.POST("/me/lock"))).catch((e) => {
+  await signingOutOnUnauthorized(model, ok(model.api.POST("/me/lock"))).catch((e) => {
     if (unauthorized(e)) throw e;
   });
-  const me = await signingOutOn401(model, ok(model.api.GET("/me")));
+  const base = model.getState().server!.base;
+  let me: unknown;
+  try {
+    me = await signingOutOnUnauthorized(model, ok(model.api.GET("/me")));
+  } catch (e) {
+    if (refusedOwn(e)) {
+      const m = await model.mismatch(base);
+      throw m ? new MismatchError(m) : e;
+    }
+    // A success whose body is not JSON reads as unusable; anything else as it came.
+    if (!(e instanceof SyntaxError)) throw e;
+  }
+  if (!usableMe(me)) {
+    const m = await model.mismatch(base);
+    throw m ? new MismatchError(m) : new Unreadable();
+  }
   model.setMe(me);
   return me;
 }
 
 /** Makes profile the device's active one, with its PIN when it has one, and browses as it. */
 export async function choose(model: Model, profile: Profile, pin?: string) {
-  await signingOutOn401(
+  await signingOutOnUnauthorized(
     model,
     ok(
       model.api.POST("/profiles/{profileId}/unlock", {
