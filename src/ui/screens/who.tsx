@@ -3,6 +3,7 @@ import { color } from "@rabbit-ears/core/data";
 import { householdLabel, possessive } from "@rabbit-ears/core/format";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { MismatchError, mismatchDetail, mismatchTitle } from "../../app/mismatch";
 import {
   choose,
   openWho,
@@ -68,6 +69,22 @@ export function Who(_: { params: Params }) {
             }}
           >
             Back
+          </button>
+        </div>
+      </div>
+    );
+  if (who.error instanceof MismatchError)
+    return (
+      <div className="screen page" data-layer data-testid="mismatch">
+        <Brand name={server?.health.serverName} />
+        <h1 className="page-title large">{mismatchTitle(who.error.mismatch)}</h1>
+        <p className="page-body">{mismatchDetail(who.error.mismatch)}</p>
+        <div className="page-row">
+          <button className="button" data-focusable data-autofocus onClick={() => who.refetch()}>
+            Try again
+          </button>
+          <button className="button" data-focusable onClick={() => signOut(model)}>
+            Sign out
           </button>
         </div>
       </div>

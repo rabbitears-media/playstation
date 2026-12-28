@@ -1,17 +1,33 @@
 import { ApiError } from "@rabbit-ears/core";
 import { describe, expect, it } from "vitest";
+import { MismatchError, Unreadable } from "./mismatch";
 import { choose, openWho, pinProblem, profilesOf, signOut } from "./profiles";
 import {
   account,
   ADULT,
   failure,
   FakeServer,
+  health,
   KID,
   me,
   none,
   OTHER,
   testModel,
+  without,
 } from "./test-server";
+
+/** An error page in a proxy's format, not the server's. */
+const proxyPage = (status: number) =>
+  new Response("<html>Sign in to the proxy</html>", {
+    status,
+    headers: { "Content-Type": "text/html" },
+  });
+const notJson = () =>
+  new Response("<html>Hello</html>", {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
+const healthAt = (version: string) => ({ ...health, version });
 
 const ana = account(ADULT, "Ana");
 const kid = account(KID, "Kit", { kind: "kid", hasPin: true });
@@ -59,6 +75,116 @@ describe("openWho", () => {
   });
 });
 
+describe("openWho across versions", () => {
+  const read = (answer: unknown, healthAnswer: unknown = healthAt("0.61.1")) => {
+    const server = new FakeServer()
+      .on("POST /me/lock", none())
+      .on("GET /me", answer)
+      .on("GET /health", healthAnswer);
+    return { server, model: testModel(server, "tok") };
+  };
+
+  it("is out of reach, asking no health, for no answer, a 5xx and a proxy's error page", async () => {
+    for (const answer of [
+      new TypeError("Failed to fetch"),
+      failure(503, "unavailable", "Starting up."),
+      failure(500, "internal", "Oops."),
+      proxyPage(401),
+      proxyPage(403),
+    ]) {
+      const { server, model } = read(answer);
+      const e = await openWho(model).catch((x: unknown) => x);
+      expect(e).not.toBeInstanceOf(MismatchError);
+      expect(model.getState().token).toBe("tok");
+      expect(server.keys()).not.toContain("GET /health");
+    }
+  });
+
+  it("keeps the sign-in when a proxy refuses the lock with 401", async () => {
+    const server = new FakeServer()
+      .on("POST /me/lock", proxyPage(401))
+      .on("GET /me", me([account(ADULT, "Ana")]));
+    const model = testModel(server, "tok");
+    await openWho(model);
+    expect(model.getState().token).toBe("tok");
+  });
+
+  it("says an older server needs an update when its Me can't be used", async () => {
+    const older = without(me([account(ADULT, "Ana")]), "profiles");
+    for (const answer of [older, notJson(), failure(400, "bad_request", "Unknown field.")]) {
+      const { model } = read(answer, healthAt("0.59.1"));
+      const e = await openWho(model).catch((x: unknown) => x);
+      expect(e).toBeInstanceOf(MismatchError);
+      expect((e as MismatchError).mismatch).toEqual({
+        kind: "server-behind",
+        host: "media.example.com",
+        server: "0.59.1",
+      });
+      expect((e as Error).message).toBe(
+        "This server needs an update. media.example.com runs Rabbit Ears 0.59.1. This app needs 0.60.0 or later.",
+      );
+      expect(model.getState().token).toBe("tok");
+    }
+  });
+
+  it("says the app and server don't match when a server not too old answers what can't be used", async () => {
+    const noName = me([{ ...account(ADULT, "Ana"), name: undefined as unknown as string }]);
+    for (const [answer, version] of [
+      [noName, "0.61.1"],
+      [failure(404, "not_found", "No such route."), "0.99.0"],
+      [noName, "0.60.0"],
+    ] as const) {
+      const { model } = read(answer, healthAt(version));
+      const e = await openWho(model).catch((x: unknown) => x);
+      expect((e as Error).message).toBe(
+        `This app and the server don’t match. media.example.com runs Rabbit Ears ${version}; this app was built for 0.61.1. Update whichever is older.`,
+      );
+    }
+  });
+
+  it("says the app can't read the server when Health can't be read either", async () => {
+    for (const h of [notJson(), { status: "ok" }]) {
+      const { model } = read(notJson(), h);
+      const e = await openWho(model).catch((x: unknown) => x);
+      expect((e as Error).message).toBe(
+        "This app and the server don’t match. media.example.com runs a Rabbit Ears this app can’t read; this app was built for 0.61.1. Update whichever is older.",
+      );
+    }
+  });
+
+  it("is out of reach when Health gives no answer after an answer that can't be used", async () => {
+    for (const h of [new TypeError("Failed to fetch"), failure(502, "bad_gateway", "Down.")]) {
+      const { model } = read({}, h);
+      await expect(openWho(model)).rejects.toBeInstanceOf(Unreadable);
+      expect(model.getState().token).toBe("tok");
+    }
+    const { model } = read(failure(404, "not_found", "No such route."), new TypeError("x"));
+    await expect(openWho(model)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("signs out on the server's own unauthorized, asking no health", async () => {
+    const { server, model } = read(failure(401, "unauthorized", "Signed out."));
+    await expect(openWho(model)).rejects.toMatchObject({ code: "unauthorized" });
+    expect(model.getState().token).toBeUndefined();
+    expect(server.keys()).not.toContain("GET /health");
+  });
+
+  it("uses an older server's Me without skipSegments, and a newer one's unknown fields and values", async () => {
+    const older = without(me([account(ADULT, "Ana")]), "skipSegments");
+    const newer = {
+      ...me([account(ADULT, "Ana", { kind: "teen" as "adult", filterMode: "ages" as "ratings" })]),
+      skipSegments: true,
+      futureField: { nested: [1, 2] },
+    };
+    for (const answer of [older, newer]) {
+      const { server, model } = read(answer);
+      expect(await openWho(model)).toEqual(answer);
+      expect(model.getState().me).toEqual(answer);
+      expect(server.keys()).not.toContain("GET /health");
+    }
+  });
+});
+
 describe("choose", () => {
   it("unlocks a profile without a PIN and browses as it", async () => {
     const server = new FakeServer().on(`POST /profiles/${ADULT}/unlock`, none());
@@ -86,7 +212,14 @@ describe("choose", () => {
     expect(model.getState()).toMatchObject({ token: "tok", profileId: undefined });
   });
 
-  it("signs out on 401", async () => {
+  it("keeps the sign-in when a proxy refuses with 401", async () => {
+    const server = new FakeServer().on(`POST /profiles/${ADULT}/unlock`, proxyPage(401));
+    const model = testModel(server, "tok");
+    await expect(choose(model, ana)).rejects.toMatchObject({ status: 401 });
+    expect(model.getState()).toMatchObject({ token: "tok", profileId: undefined });
+  });
+
+  it("signs out on the server's own unauthorized", async () => {
     const server = new FakeServer().on(
       `POST /profiles/${ADULT}/unlock`,
       failure(401, "unauthorized", "Signed out."),

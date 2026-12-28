@@ -148,3 +148,7 @@ export function testModel(server: FakeServer, token?: string, signedInAs?: Schem
 export const ADULT = "a0000000-0000-4000-8000-000000000001";
 export const KID = "a0000000-0000-4000-8000-000000000002";
 export const OTHER = "a0000000-0000-4000-8000-000000000003";
+
+/** o without key, as a server that never sent it answers. */
+export const without = <T extends object>(o: T, key: keyof T): Partial<T> =>
+  Object.fromEntries(Object.entries(o).filter(([k]) => k !== key)) as Partial<T>;

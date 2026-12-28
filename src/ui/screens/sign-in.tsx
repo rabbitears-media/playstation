@@ -10,6 +10,7 @@ import {
   signInProblem,
   type LinkState,
 } from "../../app/link";
+import { checked, usableSignIn } from "../../app/mismatch";
 import type { Server } from "../../app/model";
 import { useAction } from "../input";
 import { Keyboard } from "../keyboard";
@@ -48,6 +49,7 @@ function LinkView({ server, password }: { server: Server; password: () => void }
         base: server.base,
         deviceName: model.platform.deviceName,
         platform: model.platform.platform,
+        mismatch: () => model.mismatch(server.base),
         onState: (s) => {
           // An approval may come from a link already stopped, and this view gone with it.
           if (s.kind === "approved") return void linked(model, server.base, s.signIn);
@@ -138,15 +140,20 @@ function PasswordView({ server, back }: { server: Server; back: () => void }) {
     setBusy(true);
     setError(undefined);
     try {
-      const result = await ok(
-        model.api.POST("/auth/sign-in", {
-          body: {
-            email: email.trim(),
-            password: secret,
-            deviceName: model.platform.deviceName,
-            platform: model.platform.platform,
-          },
-        }),
+      const result = await checked(
+        () =>
+          ok(
+            model.api.POST("/auth/sign-in", {
+              body: {
+                email: email.trim(),
+                password: secret,
+                deviceName: model.platform.deviceName,
+                platform: model.platform.platform,
+              },
+            }),
+          ),
+        usableSignIn,
+        () => model.mismatch(server.base),
       );
       model.signedIn(result);
     } catch (e) {

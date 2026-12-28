@@ -1,5 +1,6 @@
 import { ApiError, createApi, API_BASE } from "@rabbit-ears/core";
 import { describe, expect, it } from "vitest";
+import { serverMismatch } from "./mismatch";
 import { linkAddress, linked, linkStatus, runLink, signInProblem, type LinkState } from "./link";
 import {
   account,
@@ -7,6 +8,7 @@ import {
   BASE,
   failure,
   FakeServer,
+  health,
   json,
   me,
   none,
@@ -34,6 +36,7 @@ function link(server: FakeServer, polls = 10) {
       base: BASE,
       deviceName: "PlayStation",
       platform: "web",
+      mismatch: () => serverMismatch(BASE, server.fetch),
       sleep: async (ms) => {
         slept += ms;
         if (slept > polls * ms) {
@@ -123,6 +126,51 @@ describe("runLink", () => {
     ]);
   });
 
+  it("fails saying the server needs an update when an older one answers what can't be used", async () => {
+    const server = new FakeServer()
+      .on("POST /device-links", json({ id: LINK, code: "ABCD-EFGH" }, 201))
+      .on("GET /health", { ...health, version: "0.59.1" });
+    expect((await link(server)).states).toEqual([
+      { kind: "starting" },
+      {
+        kind: "failed",
+        message:
+          "This server needs an update. media.example.com runs Rabbit Ears 0.59.1. This app needs 0.60.0 or later.",
+      },
+    ]);
+  });
+
+  it("fails saying the app and server don't match when an approval can't be used", async () => {
+    const server = new FakeServer()
+      .on("POST /device-links", json(created, 201))
+      .on(`GET /device-links/${LINK}`, poll("approved", { signIn: { me: signIn.me } }))
+      .on("GET /health", { ...health, version: "0.99.0" });
+    const { states } = await link(server);
+    expect(states.at(-1)).toEqual({
+      kind: "failed",
+      message:
+        "This app and the server don’t match. media.example.com runs Rabbit Ears 0.99.0; this app was built for 0.61.1. Update whichever is older.",
+    });
+  });
+
+  it("keeps waiting through a status a newer server adds and a proxy's 401, asking no health", async () => {
+    const proxy = new Response("<html>Proxy</html>", {
+      status: 401,
+      headers: { "Content-Type": "text/html" },
+    });
+    const server = new FakeServer()
+      .on("POST /device-links", json({ ...created, extra: true }, 201))
+      .on(
+        `GET /device-links/${LINK}`,
+        poll("scanned", { newer: 1 }),
+        proxy,
+        poll("approved", { signIn: { ...signIn, households: [] } }),
+      );
+    const { states } = await link(server);
+    expect(states.map((s) => s.kind)).toEqual(["starting", "waiting", "approved"]);
+    expect(server.keys()).not.toContain("GET /health");
+  });
+
   it("tells nothing more once stopped", async () => {
     const server = new FakeServer()
       .on("POST /device-links", json(created, 201))
@@ -134,6 +182,7 @@ describe("runLink", () => {
       base: BASE,
       deviceName: "PlayStation",
       platform: "web",
+      mismatch: async () => undefined,
       sleep: () => new Promise((r) => (wake = r)),
       onState: (s) => states.push(s.kind),
     });
@@ -160,6 +209,7 @@ describe("runLink", () => {
         base: BASE,
         deviceName: "PlayStation",
         platform: "web",
+        mismatch: async () => undefined,
         sleep: async () => {},
         onState: (s) => states.push(s),
       });

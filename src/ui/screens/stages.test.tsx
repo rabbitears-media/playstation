@@ -17,6 +17,7 @@ import {
   none,
   OTHER,
   testModel,
+  without,
   testPlatform,
 } from "../../app/test-server";
 import type { Action } from "../../platform/platform";
@@ -249,6 +250,50 @@ describe("SignIn", () => {
   });
 });
 
+describe("SignIn across versions", () => {
+  const signInWith = async (server: FakeServer) => {
+    const model = testModel(server);
+    show(model, <SignIn params={{}} />);
+    fireEvent.click(screen.getByTestId("use-password"));
+    type("ana@example.com");
+    fireEvent.focus(screen.getByTestId("password"));
+    type("secret");
+    fireEvent.click(screen.getByTestId("sign-in-submit"));
+    return model;
+  };
+
+  it("says an older server needs an update when its sign-in can't be used", async () => {
+    const server = new FakeServer()
+      .on("POST /device-links", json(created("ABCD-EFGH"), 201))
+      .on("POST /auth/sign-in", { token: "tok" })
+      .on("GET /health", { ...health, version: "0.59.1" });
+    const model = await signInWith(server);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "This server needs an update. media.example.com runs Rabbit Ears 0.59.1. This app needs 0.60.0 or later.",
+    );
+    expect(model.getState().token).toBeUndefined();
+  });
+
+  it("says a wrong password, asking no health", async () => {
+    const server = new FakeServer()
+      .on("POST /device-links", json(created("ABCD-EFGH"), 201))
+      .on("POST /auth/sign-in", failure(401, "unauthorized", "Wrong email or password."));
+    await signInWith(server);
+    expect((await screen.findByRole("alert")).textContent).toBe("Wrong email or password.");
+    expect(server.keys()).not.toContain("GET /health");
+  });
+
+  it("signs in with an older server's Me, which has no skipSegments", async () => {
+    const older = without(me([account(ADULT, "Ana")]), "skipSegments");
+    const server = new FakeServer()
+      .on("POST /device-links", json(created("ABCD-EFGH"), 201))
+      .on("POST /auth/sign-in", { token: "tok", me: older });
+    const model = await signInWith(server);
+    await waitFor(() => expect(model.getState().token).toBe("tok"));
+    expect(model.getState().me).toEqual(older);
+  });
+});
+
 describe("Who", () => {
   const ana = account(ADULT, "Ana", { color: "#2E6B5B" });
   const kit = account(KID, "Jess", { kind: "kid", hasPin: true });
@@ -317,6 +362,59 @@ describe("Who", () => {
     const model = testModel(server, "tok");
     show(model, <Who params={{}} />);
     await waitFor(() => expect(model.getState().token).toBeUndefined());
+  });
+
+  it("says an older server needs an update when its Me can't be used, keeping the sign-in", async () => {
+    const older = without(household, "profiles");
+    const server = new FakeServer()
+      .on("POST /me/lock", none())
+      .on("GET /me", older, household)
+      .on("GET /health", { ...health, version: "0.59.1" })
+      .on("POST /auth/sign-out", none());
+    const model = testModel(server, "tok");
+    show(model, <Who params={{}} />);
+    expect(await screen.findByText("This server needs an update")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "media.example.com runs Rabbit Ears 0.59.1. This app needs 0.60.0 or later.",
+      ),
+    ).toBeTruthy();
+    expect(model.getState().token).toBe("tok");
+    fireEvent.click(screen.getByText("Try again"));
+    expect(await screen.findByRole("button", { name: "Watch as Ana" })).toBeTruthy();
+  });
+
+  it("says the app and server don't match, and signs out from there", async () => {
+    const server = new FakeServer()
+      .on("POST /me/lock", none())
+      .on("GET /me", failure(404, "not_found", "No such route."))
+      .on("GET /health", { ...health, version: "0.99.0" })
+      .on("POST /auth/sign-out", none());
+    const model = testModel(server, "tok");
+    show(model, <Who params={{}} />);
+    expect(await screen.findByText("This app and the server don’t match")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "media.example.com runs Rabbit Ears 0.99.0; this app was built for 0.61.1. Update whichever is older.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByText("Sign out"));
+    await waitFor(() => expect(model.getState().token).toBeUndefined());
+  });
+
+  it("keeps the sign-in through a proxy's 401, showing the server out of reach", async () => {
+    const page = new Response("<html>Sign in to the proxy</html>", {
+      status: 401,
+      statusText: "Unauthorized",
+      headers: { "Content-Type": "text/html" },
+    });
+    const server = new FakeServer().on("POST /me/lock", page).on("GET /me", page);
+    const model = testModel(server, "tok");
+    show(model, <Who params={{}} />);
+    expect(await screen.findByText("Try again")).toBeTruthy();
+    expect(screen.queryByText("Sign out")).toBeNull();
+    expect(model.getState().token).toBe("tok");
+    expect(server.keys()).not.toContain("GET /health");
   });
 
   it("signs in as someone else", async () => {

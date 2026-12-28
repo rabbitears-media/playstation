@@ -4,6 +4,7 @@
 import { API_BASE, createApi, type Api, type Schemas } from "@rabbit-ears/core";
 import type { ViewerCtx } from "@rabbit-ears/core/data";
 import type { Platform } from "../platform/platform";
+import { serverMismatch, type Mismatch } from "./mismatch";
 import { APP_VERSION } from "./version";
 
 export interface Server {
@@ -57,6 +58,11 @@ export class Model {
       fetch: this.platform.fetch,
       identity: () => ({ clientVersion: APP_VERSION, deviceModel: this.platform.deviceModel }),
     });
+  }
+
+  /** The mismatch the server at base names now, by its Health; none when Health gives no answer. */
+  mismatch(base: string): Promise<Mismatch | undefined> {
+    return serverMismatch(base, this.platform.fetch);
   }
 
   /** The API of the server connected to; throws before one is. */
