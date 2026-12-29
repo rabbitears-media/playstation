@@ -160,6 +160,13 @@ describe("homeSections", () => {
   it("has no hero without Continue watching", () => {
     expect(homeSections({ rows: [home.rows[1]] })[0].hero).toBeUndefined();
   });
+
+  it("leaves out a row of a kind a newer server adds", () => {
+    const newer = { ...home.rows[1], kind: "trending" as "next_up" };
+    expect(homeSections({ rows: [newer, home.rows[1]] }).map((s) => s.kind)).toEqual([
+      home.rows[1].kind,
+    ]);
+  });
 });
 
 describe("an entry of a playlist or collection", () => {

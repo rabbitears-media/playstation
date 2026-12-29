@@ -36,15 +36,16 @@ export const readHome = (ctx: ViewerCtx) =>
     }),
   );
 
-export const rowLabel = (kind: Schemas["HomeRowKind"]): string =>
-  ({
-    continue_watching: CONTINUE_WATCHING,
-    next_up: NEXT_UP,
-    on_now: "On now",
-    occasion: "Occasions",
-    recently_added: "Recently added",
-    new_videos: "New from your channels",
-  })[kind];
+const ROW_LABELS: Record<Schemas["HomeRowKind"], string> = {
+  continue_watching: CONTINUE_WATCHING,
+  next_up: NEXT_UP,
+  on_now: "On now",
+  occasion: "Occasions",
+  recently_added: "Recently added",
+  new_videos: "New from your channels",
+};
+
+export const rowLabel = (kind: Schemas["HomeRowKind"]): string => ROW_LABELS[kind];
 
 export const rowName = (row: Row): string =>
   row.kind === "occasion" && row.occasion
@@ -200,6 +201,8 @@ export interface HomeSection {
  */
 export function homeSections(home: Schemas["Home"]): HomeSection[] {
   return home.rows.flatMap((row, i): HomeSection[] => {
+    // A kind a newer server adds is left out.
+    if (!Object.hasOwn(ROW_LABELS, row.kind)) return [];
     const key = `${row.kind}-${row.occasion?.id ?? i}`;
     if (row.kind === "continue_watching") {
       const [first, ...also] = row.entries;
