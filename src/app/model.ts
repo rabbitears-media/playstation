@@ -3,6 +3,7 @@
 // launch picks up where the last one left off.
 import { API_BASE, createApi, type Api, type Schemas } from "@rabbit-ears/core";
 import type { ViewerCtx } from "@rabbit-ears/core/data";
+import { Reporter } from "@rabbit-ears/core/report";
 import type { Platform } from "../platform/platform";
 import { serverMismatch, type Mismatch } from "./mismatch";
 import { API_VERSION, APP_VERSION, CLIENT_NAME } from "./version";
@@ -27,8 +28,11 @@ const TOKEN = "token";
 export class Model {
   private state: State;
   private listeners = new Set<() => void>();
+  /** What failed to read, sent to the server with the next signed-in request that succeeds. */
+  readonly reporter = new Reporter(Date.now, () => globalThis.navigator?.userAgent ?? "unknown");
 
   constructor(readonly platform: Platform) {
+    this.reporter.version = APP_VERSION;
     let server: Server | undefined;
     try {
       server = JSON.parse(platform.storage.get(SERVER) ?? "null") ?? undefined;
@@ -62,7 +66,7 @@ export class Model {
     return createApi({
       baseUrl: base + API_BASE,
       tokens: { get: () => this.state.token },
-      fetch: this.fetch,
+      fetch: this.reporter.wrap(this.fetch),
       identity: () => ({ clientVersion: APP_VERSION, deviceModel: this.platform.deviceModel }),
     });
   }

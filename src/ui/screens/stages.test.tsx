@@ -294,6 +294,15 @@ describe("SignIn across versions", () => {
     expect(server.keys()).not.toContain("GET /health");
   });
 
+  it("signs in when a profile of its Me can't be read", async () => {
+    const broken = { ...account(KID, "Kit"), pending: undefined as unknown as boolean };
+    const server = new FakeServer()
+      .on("POST /device-links", json(created("ABCD-EFGH"), 201))
+      .on("POST /auth/sign-in", { token: "tok", me: me([account(ADULT, "Ana"), broken]) });
+    const model = await signInWith(server);
+    await waitFor(() => expect(model.getState().token).toBe("tok"));
+  });
+
   it("signs in with an older server's Me, which has no skipSegments", async () => {
     const older = without(me([account(ADULT, "Ana")]), "skipSegments");
     const server = new FakeServer()

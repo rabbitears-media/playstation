@@ -1,5 +1,5 @@
 import { ApiError } from "@rabbit-ears/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MismatchError, Unreadable } from "./mismatch";
 import { choose, openWho, pinProblem, profilesOf, signOut } from "./profiles";
 import {
@@ -196,6 +196,22 @@ describe("openWho across versions", () => {
       expect(model.getState().me).toEqual(answer);
       expect(server.keys()).not.toContain("GET /health");
     }
+  });
+
+  it("launches with the profiles that read when one doesn't, reporting it once to the server", async () => {
+    const broken = { ...kid, hasPin: "yes" as unknown as boolean };
+    const { server, model } = read(me([ana, broken]));
+    server.on(`POST /profiles/${ADULT}/unlock`, none()).on("POST /client-errors", none());
+    expect((await openWho(model)).profiles).toEqual([ana]);
+    await openWho(model);
+    expect(model.getState().token).toBe("tok");
+    expect(server.keys()).not.toContain("GET /health");
+    await choose(model, ana);
+    await vi.waitFor(() => expect(server.keys()).toContain("POST /client-errors"));
+    const sent = server.sent.filter((s) => s.key === "POST /client-errors");
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body).toMatchObject({ entries: [{ context: "who.me" }] });
+    expect(sent[0].auth).toBe("Bearer tok");
   });
 });
 

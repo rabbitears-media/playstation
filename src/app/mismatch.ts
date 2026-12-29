@@ -148,12 +148,18 @@ function usableProfile(p: unknown): boolean {
   );
 }
 
-export function usableMe(me: unknown): me is Schemas["Me"] {
-  return object(me) && Array.isArray(me.profiles) && me.profiles.every(usableProfile);
+/**
+ * me as far as launch needs it: its profiles that can be used, each other one left out; none when
+ * none can.
+ */
+export function leastMe(me: unknown): Schemas["Me"] | undefined {
+  if (!object(me) || !Array.isArray(me.profiles)) return undefined;
+  const profiles = me.profiles.filter(usableProfile);
+  return profiles.length ? ({ ...me, profiles } as Schemas["Me"]) : undefined;
 }
 
 export function usableSignIn(result: unknown): result is Schemas["SignInResult"] {
-  return object(result) && text(result.token) && usableMe(result.me);
+  return object(result) && text(result.token) && leastMe(result.me) !== undefined;
 }
 
 export function usableLink(link: unknown): link is Schemas["DeviceLinkCreated"] {
