@@ -67,8 +67,9 @@ for development and tests.
 - `src/ui/` the D-pad shell, focus, input, the on-screen keyboard and the
   screens.
 - `e2e/` Playwright smoke tests and their helpers.
-- `test/` the spec's pin check, the possessive cases and lint rule, and the
-  server's watch-step and possessive cases.
+- `test/` the spec's pin check, the possessive cases and lint rule, the
+  server's watch-step and possessive cases, and its recorded answers in
+  `test/contract/`.
 - `scripts/` release tooling.
 
 

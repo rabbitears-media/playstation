@@ -21,3 +21,22 @@
 - Only the owner raises `M.m`, in `package.json`'s `version`; the build
   number is stamped by the build and never committed.
 - Store temporal values as UTC instants.
+- Client/server compatibility, as `../server/AGENTS.md` defines it:
+  - Tolerate what a newer server adds: unknown fields are ignored, and an
+    unknown enum value reads as unknown or leaves its element out. An
+    absent optional field means its documented default.
+  - Send something new only to a server whose `Health.features` lists it:
+    `hasFeature` in `src/app/features.ts`, which declares each feature with
+    the server release that introduced it. Gate by a field's presence or by
+    `features`, never by version; `SERVER_FLOOR` is the only comparison.
+  - A field that can't be read turns off only what needs it and is reported
+    through `Model.reporter`. Launch and sign-in need only a `Me` with one
+    usable profile; they never fail, sign out or show a global error for
+    more.
+  - `test/contract/` holds the server's recorded answers, never edited by
+    hand: `0.60.0`, the oldest server supported, and `current` and `future`
+    from the `rabbit-ears-contract-fixtures-v<version>.tar.gz` a server
+    release attaches (`make -C server fixtures` in a server checkout records
+    the same). `test/contract.test.tsx` reads each set through the app.
+    When `SERVER_FLOOR` rises, the floor's set is replaced with one recorded
+    from that server release.
