@@ -36,7 +36,7 @@ function link(server: FakeServer, polls = 10) {
       base: BASE,
       deviceName: "PlayStation",
       platform: "web",
-      mismatch: () => serverMismatch(BASE, server.fetch),
+      mismatch: (refusal) => serverMismatch(BASE, server.fetch, refusal),
       sleep: async (ms) => {
         slept += ms;
         if (slept > polls * ms) {
@@ -138,6 +138,18 @@ describe("runLink", () => {
           "This server needs an update. media.example.com runs Rabbit Ears 0.59.1. This app needs 0.60.0 or later.",
       },
     ]);
+  });
+
+  it("fails saying the app needs an update when the server refuses it as too old", async () => {
+    const server = new FakeServer().on(
+      "POST /device-links",
+      failure(426, "client_too_old", "Update the app."),
+    );
+    expect((await link(server)).states.at(-1)).toEqual({
+      kind: "failed",
+      message:
+        "This app needs an update. media.example.com no longer supports this version. Update Rabbit Ears to continue.",
+    });
   });
 
   it("fails saying the app and server don't match when an approval can't be used", async () => {

@@ -162,6 +162,20 @@ describe("openWho across versions", () => {
     await expect(openWho(model)).rejects.toMatchObject({ status: 404 });
   });
 
+  it("says the app needs an update when the server refuses it as too old, asking no health", async () => {
+    const { server, model } = read(failure(426, "client_too_old", "Update the app."));
+    const e = await openWho(model).catch((x: unknown) => x);
+    expect((e as MismatchError).mismatch).toEqual({
+      kind: "client-behind",
+      host: "media.example.com",
+    });
+    expect((e as Error).message).toBe(
+      "This app needs an update. media.example.com no longer supports this version. Update Rabbit Ears to continue.",
+    );
+    expect(model.getState().token).toBe("tok");
+    expect(server.keys()).not.toContain("GET /health");
+  });
+
   it("signs out on the server's own unauthorized, asking no health", async () => {
     const { server, model } = read(failure(401, "unauthorized", "Signed out."));
     await expect(openWho(model)).rejects.toMatchObject({ code: "unauthorized" });

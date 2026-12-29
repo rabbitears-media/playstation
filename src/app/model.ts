@@ -67,9 +67,12 @@ export class Model {
     });
   }
 
-  /** The mismatch the server at base names now, by its Health; none when Health gives no answer. */
-  mismatch(base: string): Promise<Mismatch | undefined> {
-    return serverMismatch(base, this.fetch);
+  /**
+   * The mismatch the server at base names now, by refusal when it refused this build as too old,
+   * else by its Health; none when Health gives no answer.
+   */
+  mismatch(base: string, refusal?: unknown): Promise<Mismatch | undefined> {
+    return serverMismatch(base, this.fetch, refusal);
   }
 
   /** The API of the server connected to; throws before one is. */

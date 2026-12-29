@@ -49,7 +49,7 @@ function LinkView({ server, password }: { server: Server; password: () => void }
         base: server.base,
         deviceName: model.platform.deviceName,
         platform: model.platform.platform,
-        mismatch: () => model.mismatch(server.base),
+        mismatch: (refusal) => model.mismatch(server.base, refusal),
         onState: (s) => {
           // An approval may come from a link already stopped, and this view gone with it.
           if (s.kind === "approved") return void linked(model, server.base, s.signIn);
@@ -153,7 +153,7 @@ function PasswordView({ server, back }: { server: Server; back: () => void }) {
             }),
           ),
         usableSignIn,
-        () => model.mismatch(server.base),
+        (refusal) => model.mismatch(server.base, refusal),
       );
       model.signedIn(result);
     } catch (e) {

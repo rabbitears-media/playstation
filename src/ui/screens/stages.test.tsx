@@ -274,6 +274,17 @@ describe("SignIn across versions", () => {
     expect(model.getState().token).toBeUndefined();
   });
 
+  it("says the app needs an update when the server refuses it as too old", async () => {
+    const server = new FakeServer()
+      .on("POST /device-links", json(created("ABCD-EFGH"), 201))
+      .on("POST /auth/sign-in", failure(426, "client_too_old", "Update the app."));
+    const model = await signInWith(server);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "This app needs an update. media.example.com no longer supports this version. Update Rabbit Ears to continue.",
+    );
+    expect(model.getState().token).toBeUndefined();
+  });
+
   it("says a wrong password, asking no health", async () => {
     const server = new FakeServer()
       .on("POST /device-links", json(created("ABCD-EFGH"), 201))
@@ -382,6 +393,20 @@ describe("Who", () => {
     expect(model.getState().token).toBe("tok");
     fireEvent.click(screen.getByText("Try again"));
     expect(await screen.findByRole("button", { name: "Watch as Ana" })).toBeTruthy();
+  });
+
+  it("says the app needs an update when the server refuses it as too old, keeping the sign-in", async () => {
+    const tooOld = failure(426, "client_too_old", "Update the app.");
+    const server = new FakeServer().on("POST /me/lock", tooOld).on("GET /me", tooOld);
+    const model = testModel(server, "tok");
+    show(model, <Who params={{}} />);
+    expect(await screen.findByText("This app needs an update")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "media.example.com no longer supports this version. Update Rabbit Ears to continue.",
+      ),
+    ).toBeTruthy();
+    expect(model.getState().token).toBe("tok");
   });
 
   it("says the app and server don't match, and signs out from there", async () => {

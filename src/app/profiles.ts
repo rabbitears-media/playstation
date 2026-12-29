@@ -40,7 +40,7 @@ export async function openWho(model: Model): Promise<Schemas["Me"]> {
     me = await signingOutOnUnauthorized(model, ok(model.api.GET("/me")));
   } catch (e) {
     if (refusedOwn(e)) {
-      const m = await model.mismatch(base);
+      const m = await model.mismatch(base, e);
       throw m ? new MismatchError(m) : e;
     }
     // A success whose body is not JSON reads as unusable; anything else as it came.
