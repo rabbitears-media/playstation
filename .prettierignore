@@ -5,6 +5,7 @@ playwright-report
 package-lock.json
 openapi.yaml
 test/resources
+test/contract
 screenshots
 # Markdown follows the owner's rules (72-dash rules, *italic* footers), which Prettier rewrites.
 *.md
