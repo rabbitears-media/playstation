@@ -44,7 +44,7 @@ export function Connect(_: { params: Params }) {
     setChecking(true);
     setError(undefined);
     try {
-      const found = await findServer(address, model.platform.fetch);
+      const found = await findServer(address, model.fetch);
       if (found.encrypted) connectTo(found);
       else setPlain(found);
     } catch (e) {

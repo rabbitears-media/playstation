@@ -43,7 +43,7 @@ export function useArt(path: string | undefined): string | undefined {
     retry: false,
     queryFn: async () => {
       const req = new Request(url!, { headers: { Authorization: `Bearer ${token}` } });
-      const res = await (model.platform.fetch ?? fetch)(req);
+      const res = await model.fetch(req);
       if (!res.ok) throw new Error(`Artwork answered ${res.status}`);
       return URL.createObjectURL(await res.blob());
     },

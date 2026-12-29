@@ -4,6 +4,9 @@ declare const __APP_VERSION__: string | undefined;
 export const APP_VERSION: string =
   typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0-dev";
 
+/** The client this app is to the server, by the spec's `device` security scheme. */
+export const CLIENT_NAME = "playstation";
+
 /** The server API this build is written against: the core package's version, which a unit test holds it to. */
 export const API_VERSION = "0.61.1";
 

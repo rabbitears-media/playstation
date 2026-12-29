@@ -5,7 +5,7 @@ import { API_BASE, createApi, type Api, type Schemas } from "@rabbit-ears/core";
 import type { ViewerCtx } from "@rabbit-ears/core/data";
 import type { Platform } from "../platform/platform";
 import { serverMismatch, type Mismatch } from "./mismatch";
-import { APP_VERSION } from "./version";
+import { API_VERSION, APP_VERSION, CLIENT_NAME } from "./version";
 
 export interface Server {
   /** The server's origin, as `https://media.example.com`. */
@@ -50,19 +50,26 @@ export class Model {
     this.listeners.forEach((fn) => fn());
   }
 
+  /** The platform's fetch, every request naming this client and the server release it is built for. */
+  fetch = (req: Request): Promise<Response> => {
+    req.headers.set("X-Client-Name", CLIENT_NAME);
+    req.headers.set("X-Client-Api-Version", API_VERSION);
+    return (this.platform.fetch ?? globalThis.fetch)(req);
+  };
+
   /** An API client for the server at base, as the device's token when it has one. */
   apiFor(base: string): Api {
     return createApi({
       baseUrl: base + API_BASE,
       tokens: { get: () => this.state.token },
-      fetch: this.platform.fetch,
+      fetch: this.fetch,
       identity: () => ({ clientVersion: APP_VERSION, deviceModel: this.platform.deviceModel }),
     });
   }
 
   /** The mismatch the server at base names now, by its Health; none when Health gives no answer. */
   mismatch(base: string): Promise<Mismatch | undefined> {
-    return serverMismatch(base, this.platform.fetch);
+    return serverMismatch(base, this.fetch);
   }
 
   /** The API of the server connected to; throws before one is. */

@@ -107,7 +107,7 @@ function PlayerScreen({ params }: { params: Params }) {
         failed: setError,
         onHide: model.platform.lifecycle.onHide,
         onClose: model.platform.lifecycle.onClose,
-        fetch: model.platform.fetch,
+        fetch: model.fetch,
       });
     });
     const paint = () =>
