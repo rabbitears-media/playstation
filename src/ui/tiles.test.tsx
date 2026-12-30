@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "@testing-library/react";
 import { ADULT, FakeServer, json, testModel } from "../app/test-server";
 import { ModelContext } from "./model-context";
 import { NavProvider, useNav } from "./nav";
-import { Tile, usePlayer } from "./tiles";
+import { revokeRemovedArt, Tile, usePlayer } from "./tiles";
 
 const MOVIE = "00000000-0000-4000-8000-000000000001";
 const VIDEO = "00000000-0000-4000-8000-000000000002";
@@ -129,5 +129,19 @@ describe("Tile", () => {
     await settle();
     expect(stack()).toBe(`player {"id":"${VIDEO}","from":"start"}`);
     expect(server.keys()).toContain(`GET /profiles/${ADULT}/watch-state/${VIDEO}`);
+  });
+});
+
+describe("revokeRemovedArt", () => {
+  it("revokes an artwork object URL once its query is removed, and no other", () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const queries = new QueryClient();
+    revokeRemovedArt(queries);
+    queries.setQueryData(["art", "a"], "blob:a");
+    queries.setQueryData(["home", "a"], "blob:home");
+    queries.removeQueries({ queryKey: ["art", "a"] });
+    queries.removeQueries({ queryKey: ["home", "a"] });
+    expect(revoke.mock.calls).toEqual([["blob:a"]]);
+    revoke.mockRestore();
   });
 });

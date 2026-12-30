@@ -10,13 +10,17 @@ import { Connect } from "./screens/connect";
 import { SignIn } from "./screens/sign-in";
 import { Who } from "./screens/who";
 import { Shell } from "./shell";
+import { revokeRemovedArt } from "./tiles";
 
 export function App({ platform }: { platform: Platform }) {
   const model = useMemo(() => new Model(platform), [platform]);
-  const queries = useMemo(
-    () => new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } }),
-    [],
-  );
+  const queries = useMemo(() => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
+    });
+    revokeRemovedArt(client);
+    return client;
+  }, []);
   return (
     <ModelContext.Provider value={model}>
       <QueryClientProvider client={queries}>

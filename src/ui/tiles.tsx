@@ -1,13 +1,14 @@
 // Tiles of titles and the rows and grids they sit in: art with the watch mark and progress bar
 // over it, then the title and its line. The Play key plays a tile as its page's Play/Resume would.
 import { serverUrl } from "@rabbit-ears/core/server-url";
-import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readProgress, readStates, type TileData } from "../app/library";
 import type { Model } from "../app/model";
 import { playRoute } from "../app/play-key";
 import { setPlayKey } from "./input";
-import { useModel, useModelState } from "./model-context";
+import { useModel, useModelSelector } from "./model-context";
+import { observeNear } from "./near";
 import { useNavActions, type Params, type Route } from "./nav";
 import { WatchMark } from "./watch-mark";
 import "./tiles.css";
@@ -34,14 +35,9 @@ export const progressQuery = (model: Model, profileId: string | undefined) =>
     staleTime: WHOLE_SET_STALE_MS,
   });
 
-const revoking = new WeakSet<object>();
-
 /** Revokes an artwork object URL once its query leaves the cache, unused for gcTime. */
-function revokeRemovedArt(qc: QueryClient) {
-  const cache = qc.getQueryCache();
-  if (revoking.has(cache)) return;
-  revoking.add(cache);
-  cache.subscribe((e) => {
+export function revokeRemovedArt(qc: QueryClient) {
+  return qc.getQueryCache().subscribe((e) => {
     const url = e.query.state.data;
     if (e.type === "removed" && e.query.queryKey[0] === "art" && typeof url === "string")
       URL.revokeObjectURL(url);
@@ -55,10 +51,9 @@ function revokeRemovedArt(qc: QueryClient) {
  */
 export function useArt(path: string | undefined): string | undefined {
   const model = useModel();
-  const qc = useQueryClient();
-  const { server, token } = useModelState();
-  const url = serverUrl(server?.base, path);
-  useEffect(() => revokeRemovedArt(qc), [qc]);
+  const base = useModelSelector((s) => s.server?.base);
+  const token = useModelSelector((s) => s.token);
+  const url = useMemo(() => serverUrl(base, path), [base, path]);
   const { data } = useQuery({
     queryKey: ["art", url],
     enabled: !!url && !!token,
@@ -142,12 +137,7 @@ export function Art(p: { path?: string; className?: string; lazy?: boolean }) {
   useEffect(() => {
     const el = ref.current;
     if (near || !el) return;
-    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setNear(true), {
-      root: el.closest("[data-scroll]"),
-      rootMargin: "50%",
-    });
-    io.observe(el);
-    return () => io.disconnect();
+    return observeNear(el, el.closest("[data-scroll]"), () => setNear(true));
   }, [near]);
   const src = useArt(near ? p.path : undefined);
   return (

@@ -1,13 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { FakeServer, testModel } from "../app/test-server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ADULT, FakeServer, KID, testModel } from "../app/test-server";
 import { ModelContext } from "./model-context";
 import { NavProvider, useNav } from "./nav";
+import { FakeIntersectionObserver as Fake } from "./test-intersection";
 import { TileGrid, TileRow } from "./tiles";
 
 // Each tile renders one WatchMark, so its renders count the tiles' renders.
-const marks = vi.hoisted(() => ({ renders: 0 }));
+const marks = vi.hoisted(() => ({ renders: 0, arts: 0 }));
 vi.mock("./watch-mark", async (original) => {
   const m = await original<typeof import("./watch-mark")>();
   return {
@@ -19,7 +20,32 @@ vi.mock("./watch-mark", async (original) => {
   };
 });
 
-afterEach(cleanup);
+beforeEach(() => (marks.renders = 0));
+// Each Art reads its image with one useQuery per render.
+vi.mock("@tanstack/react-query", async (original) => {
+  const m = await original<typeof import("@tanstack/react-query")>();
+  return {
+    ...m,
+    useQuery: ((...args: Parameters<typeof m.useQuery>) => (
+      marks.arts++,
+      m.useQuery(...args)
+    )) as typeof m.useQuery,
+  };
+});
+
+beforeEach(() => (marks.arts = 0));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const tilesOf = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({
+    id: `t${i}`,
+    title: `t${i}`,
+    line: "",
+    art: `/art/${i}`,
+  }));
 
 describe("browse tiles", () => {
   it("do not render again when screens are pushed or held", () => {
@@ -50,5 +76,30 @@ describe("browse tiles", () => {
     });
     expect(nav.stack).toEqual([]);
     expect(marks.renders).toBe(4);
+  });
+
+  it("share one observer per scroll root, and do not render again as the model changes", () => {
+    Fake.install();
+    const model = testModel(new FakeServer(), "token");
+    model.chooseProfile(ADULT);
+    const { unmount } = render(
+      <ModelContext.Provider value={model}>
+        <QueryClientProvider client={new QueryClient()}>
+          <NavProvider>
+            <div data-scroll>
+              <TileGrid tiles={tilesOf(30)} />
+            </div>
+          </NavProvider>
+        </QueryClientProvider>
+      </ModelContext.Provider>,
+    );
+    expect(Fake.live()).toHaveLength(1);
+    expect(Fake.live()[0].observed.size).toBe(30);
+    const renders = marks.arts;
+    expect(renders).toBe(30);
+    act(() => model.chooseProfile(KID));
+    expect(marks.arts).toBe(renders);
+    unmount();
+    expect(Fake.live()).toHaveLength(0);
   });
 });

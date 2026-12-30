@@ -9,6 +9,12 @@ export function useModel(): Model {
   return m;
 }
 
+/** What select reads of the model's state, re-rendering only when it changes: a primitive or a part of the state. */
+export function useModelSelector<T>(select: (s: State) => T): T {
+  const m = useModel();
+  return useSyncExternalStore(m.subscribe, () => select(m.getState()));
+}
+
 /** The model's state, re-rendering on every change. */
 export function useModelState(): State {
   const m = useModel();
