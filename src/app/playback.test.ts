@@ -280,6 +280,83 @@ describe("play's recovery, subtitles and containers", () => {
     expect(failed).toHaveBeenCalledWith("Ended.");
   });
 
+  describe("a failure raised while a resume is asked", () => {
+    const resumeAnswering = (answer: () => Response) => {
+      let release = () => {};
+      const held = new Promise<void>((r) => (release = r));
+      const server = new FakeServer()
+        .on("POST /playback/sessions", json(stream(S1), 201), json(stream(S2), 201))
+        .on(`PUT /playback/sessions/${S1}/position`, none(), async () => (await held, answer()))
+        .on(EVENTS, json({ action: "restart", stream: stream(S1, { streamKind: "hls" }) }));
+      return { server, release };
+    };
+    const pausedThenPlayed = async (server: FakeServer) => {
+      const t = setup(server);
+      await settle();
+      t.v.pause();
+      await t.v.play();
+      await settle();
+      return t;
+    };
+
+    it("is taken up once the resume answers without a restart", async () => {
+      const { server, release } = resumeAnswering(none);
+      const { loads } = await pausedThenPlayed(server);
+      loads[0].failed("decode error");
+      await settle();
+      expect(bodies(server, EVENTS)).toEqual([]);
+      release();
+      await settle();
+      expect(bodies(server, EVENTS)).toEqual([
+        { kind: "client_failure", positionMs: 0, reason: "decode error" },
+      ]);
+      expect(loads.map((l) => l.stream.streamKind)).toEqual(["file", "hls"]);
+    });
+
+    it("is dropped when the resume restarts the session", async () => {
+      const { server, release } = resumeAnswering(() => failure(404, "not_found", "Ended."));
+      const { loads } = await pausedThenPlayed(server);
+      loads[0].failed("decode error");
+      release();
+      await settle();
+      expect(bodies(server, EVENTS)).toEqual([]);
+      expect(loads.map((l) => l.stream.sessionId)).toEqual([S1, S2]);
+    });
+
+    it("is reported once however many arrive", async () => {
+      const { server, release } = resumeAnswering(none);
+      const { loads } = await pausedThenPlayed(server);
+      loads[0].failed("first");
+      loads[0].failed("second");
+      release();
+      await settle();
+      expect(bodies(server, EVENTS)).toEqual([
+        { kind: "client_failure", positionMs: 0, reason: "first" },
+      ]);
+    });
+  });
+
+  it("drops a failure raised while a failure is being reported", async () => {
+    let answer = () => {};
+    const server = new FakeServer().on("POST /playback/sessions", json(stream(S1), 201)).on(
+      EVENTS,
+      () =>
+        new Promise<Response>((r) => {
+          answer = () => r(json({ action: "restart", stream: stream(S1, { streamKind: "hls" }) }));
+        }),
+    );
+    const { loads } = setup(server);
+    await settle();
+    loads[0].failed("first");
+    await settle();
+    loads[0].failed("second");
+    answer();
+    await settle();
+    expect(bodies(server, EVENTS)).toEqual([
+      { kind: "client_failure", positionMs: 0, reason: "first" },
+    ]);
+  });
+
   it("releases the failed player before loading the next plan entry", async () => {
     const server = new FakeServer()
       .on("POST /playback/sessions", json(stream(S1), 201))

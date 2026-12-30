@@ -205,6 +205,9 @@ export function play(o: PlayOptions): Playing {
   let finished = false;
   // Handling a failure or a restart, whose own pauses and plays are not the viewer's.
   let busy = false;
+  // The first failure raised while a resume is asked, taken up if the resume does not restart.
+  let resuming = false;
+  let deferred: string | undefined;
   let pauseReported = false;
   // Where the stream starts, until the element has moved there: it reads 0 before, and a report
   // of that 0 would erase the resume point.
@@ -293,6 +296,7 @@ export function play(o: PlayOptions): Playing {
   async function fail(reason: string) {
     // Whatever this failure comes to, the start window that may have raised it is over.
     clearTimeout(startTimer);
+    if (resuming) deferred ??= reason;
     if (busy || closed || finished) return;
     busy = true;
     try {
@@ -345,10 +349,17 @@ export function play(o: PlayOptions): Playing {
   on("play", async () => {
     if (!pauseReported || busy || closed) return;
     pauseReported = false;
-    busy = true;
-    const u = await s.resumed(here()).catch((e) => void say(e));
-    busy = false;
+    busy = resuming = true;
+    let failed = false;
+    const u = await s.resumed(here()).catch((e) => {
+      failed = true;
+      say(e);
+    });
+    busy = resuming = false;
+    const reason = deferred;
+    deferred = undefined;
     if (u) restarted(u.stream);
+    else if (reason && !failed && !closed && !finished) void fail(reason);
   });
   on("ended", async () => {
     if (closed || finished) return;
