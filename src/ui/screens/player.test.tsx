@@ -46,7 +46,12 @@ function Pushed({ params }: { params: Params }) {
   return top ? <Player params={top.params} /> : <div data-testid="left" />;
 }
 
-function show(server: FakeServer, params: Params, profile: Partial<Schemas["Account"]> = {}) {
+function show(
+  server: FakeServer,
+  params: Params,
+  profile: Partial<Schemas["Account"]> = {},
+  client = new QueryClient(),
+) {
   const model = testModel(server, "token", me([account(ADULT, "Ana", profile)]));
   model.chooseProfile(ADULT);
   model.platform.playback = { snapshot: async () => ({}) as never, load: () => () => {} };
@@ -55,7 +60,7 @@ function show(server: FakeServer, params: Params, profile: Partial<Schemas["Acco
   const commits = { count: 0 };
   render(
     <ModelContext.Provider value={model}>
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={client}>
         <InputProvider input={input} back={() => {}}>
           <NavProvider>
             <Profiler id="player" onRender={() => commits.count++}>
@@ -160,6 +165,39 @@ describe("Player", () => {
     expect(server.keys().some((k) => k.includes("/watch-state/"))).toBe(false);
     const start = server.sent.find((s) => s.key === "POST /playback/sessions")!;
     expect(start.body).not.toHaveProperty("editionId");
+  });
+
+  describe("its title", () => {
+    const movie = {
+      id: ITEM,
+      kind: "movie",
+      libraryId: "00000000-0000-4000-8000-0000000000ff",
+      parsedTitle: "Arrival",
+      addedAt: "2026-12-01T00:00:00Z",
+      createdAt: "2026-12-01T00:00:00Z",
+      modifiedAt: "2026-12-01T00:00:00Z",
+    } satisfies Schemas["Item"];
+    const play = () =>
+      new FakeServer()
+        .on("POST /playback/sessions", json(stream(S1), 201))
+        .on(`GET /items/${ITEM}`, movie);
+
+    it("comes from the detail page's cached item, with no request of its own", async () => {
+      const server = play();
+      const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
+      client.setQueryData(["detail", ITEM, ADULT], { kind: "title", item: movie });
+      show(server, { id: ITEM, from: "start" }, {}, client);
+      await started(server);
+      expect(await screen.findByText("Arrival")).toBeTruthy();
+      expect(server.keys()).not.toContain(`GET /items/${ITEM}`);
+    });
+
+    it("is fetched when the detail page's cache holds nothing of it", async () => {
+      const server = play();
+      show(server, { id: ITEM, from: "start" });
+      expect(await screen.findByText("Arrival")).toBeTruthy();
+      expect(server.keys()).toContain(`GET /items/${ITEM}`);
+    });
   });
 
   it("asks for no Up next after a title played alone, and leaves at its end", async () => {

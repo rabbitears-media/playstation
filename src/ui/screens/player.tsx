@@ -12,6 +12,7 @@ import { clock, join } from "@rabbit-ears/core/format";
 import { SKIP_LABEL, skipMode, type Segment } from "@rabbit-ears/core/segments";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import type { Page } from "../../app/detail";
 import { editionFor, play, startAt, type Playing } from "../../app/playback";
 import {
   COUNTDOWN_SECONDS,
@@ -74,6 +75,11 @@ function PlayerScreen({ params }: { params: Params }) {
   const item = useQuery({
     queryKey: ["item", profileId, id],
     queryFn: () => ok(model.api.GET("/items/{itemId}", { params: { path: { itemId: id } } })),
+    // The detail page read this item; its title need not be asked for again.
+    initialData: () => {
+      const page = queries.getQueryData<Page>(["detail", id, profileId]);
+      return page?.item.id === id ? page.item : undefined;
+    },
   });
 
   useEffect(() => {
