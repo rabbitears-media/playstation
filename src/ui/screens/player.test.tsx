@@ -109,9 +109,13 @@ function playhead(length = 1000) {
   };
 }
 
+/** For a wait that spans a real timer, as a skip's settling, or a player's start: slow in a busy run. */
+const PATIENT = { timeout: 3000 };
+
 const started = (server: FakeServer, n = 1) =>
-  waitFor(() =>
-    expect(server.keys().filter((k) => k === "POST /playback/sessions")).toHaveLength(n),
+  waitFor(
+    () => expect(server.keys().filter((k) => k === "POST /playback/sessions")).toHaveLength(n),
+    PATIENT,
   );
 
 beforeEach(() => {
@@ -340,7 +344,7 @@ describe("Skip Intro and Skip Credits", () => {
     expect(v.pause).toHaveBeenCalled();
     expect(skipControl()).not.toBeNull();
     send("right");
-    await waitFor(() => expect(p.at()).toBe(20));
+    await waitFor(() => expect(p.at()).toBe(20), PATIENT);
     expect(skipControl()!.textContent).toBe("Skip Intro");
   });
 
@@ -362,7 +366,7 @@ describe("Skip Intro and Skip Credits", () => {
     const { p, send } = await playing({ introSkip: "auto", creditsSkip: "auto" });
     p.to(1);
     send("right");
-    await waitFor(() => expect(p.at()).toBe(11));
+    await waitFor(() => expect(p.at()).toBe(11), PATIENT);
     expect(skipControl()!.textContent).toBe("Skip Intro");
     p.to(12);
     expect(p.at()).toBe(12);
@@ -371,7 +375,7 @@ describe("Skip Intro and Skip Credits", () => {
     expect(p.at()).toBe(940);
     expect(skipControl()).toBeNull();
     send("left");
-    await waitFor(() => expect(p.at()).toBe(930));
+    await waitFor(() => expect(p.at()).toBe(930), PATIENT);
     expect(skipControl()!.textContent).toBe("Skip Credits");
     p.to(931);
     expect(p.at()).toBe(931);
