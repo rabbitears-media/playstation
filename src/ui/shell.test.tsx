@@ -144,6 +144,36 @@ describe("the Movies tab", () => {
   });
 });
 
+describe("Search", () => {
+  it("marks its hits from the marks already read, for every query", async () => {
+    const server = movies().on("GET /search", {
+      movies: [movie],
+      shows: [],
+      episodes: [],
+      people: [],
+      artists: [],
+      albums: [],
+      songs: [],
+      channels: [],
+      videos: [],
+    });
+    showShell(server, 30_000);
+    const type = (text: string) => {
+      for (const c of text) fireEvent.click(document.querySelector(`[data-key="${c}"]`)!);
+    };
+    fireEvent.click(await screen.findByTestId("tab-search"));
+    type("ar");
+    await waitFor(() => expect(count(server, "GET /search")).toBe(1));
+    await screen.findByTestId(`tile-${MOVIE}`);
+    type("r");
+    await waitFor(() => expect(count(server, "GET /search")).toBe(2));
+    fireEvent.click(screen.getByTestId("tab-movies"));
+    await screen.findByTestId(`tile-${MOVIE}`);
+    await settle();
+    expect(count(server, STATES)).toBe(1);
+  });
+});
+
 describe("a tab left while it loads", () => {
   it("aborts its reads", async () => {
     const server = browsing()

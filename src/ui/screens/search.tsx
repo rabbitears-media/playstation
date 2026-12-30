@@ -1,13 +1,13 @@
 // Search: the on-screen keyboard and what matches the typed text, asked once typing pauses.
 // Whatever plays from here plays alone.
 import { SEARCH_DEBOUNCE_MS } from "@rabbit-ears/core/copy";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { search, UNAVAILABLE } from "../../app/search";
 import { Keyboard } from "../keyboard";
 import { useModel, useModelState } from "../model-context";
 import { useShown, type Params } from "../nav";
-import { TileGrid } from "../tiles";
+import { progressQuery, statesQuery, TileGrid } from "../tiles";
 import "./search.css";
 
 export function Search(_: { params: Params }) {
@@ -16,13 +16,19 @@ export function Search(_: { params: Params }) {
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
   const shown = useShown();
+  const queries = useQueryClient();
   useEffect(() => {
     const timer = setTimeout(() => setQ(text.trim()), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [text]);
   const found = useQuery({
     queryKey: ["search", profileId, q],
-    queryFn: ({ signal }) => search(model.viewerFor(signal), q),
+    // The marks the tabs read, reused while fresh.
+    queryFn: ({ signal }) =>
+      search(model.viewerFor(signal), q, {
+        states: () => queries.fetchQuery(statesQuery(model, profileId)),
+        progress: () => queries.fetchQuery(progressQuery(model, profileId)),
+      }),
     enabled: !!q && shown,
   });
   return (

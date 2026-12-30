@@ -4,8 +4,9 @@
 import { ok, type Schemas } from "@rabbit-ears/core";
 import { title, type ViewerCtx } from "@rabbit-ears/core/data";
 import { episodeSubOut, movieSub, showSub } from "@rabbit-ears/core/format";
-import { stepsOf, type WatchStep } from "@rabbit-ears/core/watched";
-import { pageOf, type TileData } from "./library";
+import type { WatchStep } from "@rabbit-ears/core/watched";
+import { pageOf, readProgress, readStates, type TileData } from "./library";
+import { showStep, stateStep } from "./watch-mark";
 
 type Item = Schemas["Item"];
 
@@ -48,12 +49,28 @@ export function searchSections(r: Schemas["SearchResult"], step: (i: Item) => Wa
   return sections.filter((s) => s.tiles.length);
 }
 
+/** How the hits' marks are read, each only when a hit needs it. */
+export interface MarkReads {
+  states(): Promise<Record<string, Schemas["WatchState"]>>;
+  progress(): Promise<Record<string, Schemas["ShowProgress"]>>;
+}
+
 /** The matches for the typed text q, trimmed; none for empty text. */
-export async function search(ctx: ViewerCtx, q: string): Promise<SearchSection[]> {
+export async function search(
+  ctx: ViewerCtx,
+  q: string,
+  marks: MarkReads = { states: () => readStates(ctx), progress: () => readProgress(ctx) },
+): Promise<SearchSection[]> {
   const text = q.trim().slice(0, QUERY_MAX);
   if (!text) return [];
   const r = await ok(ctx.api.GET("/search", { params: { query: { q: text, limit: LIMIT } } }));
-  const found = [...r.movies, ...r.episodes, ...r.shows];
-  const step = found.length ? await stepsOf(ctx, found) : () => 0;
-  return searchSections(r, step);
+  const [states, progress] = await Promise.all([
+    r.movies.length || r.episodes.length ? marks.states() : undefined,
+    r.shows.length ? marks.progress() : undefined,
+  ]);
+  return searchSections(r, (i) =>
+    i.kind === "show"
+      ? showStep(progress?.[i.id])
+      : stateStep(states?.[i.id], (i.metadata?.runtimeMinutes ?? 0) * 60_000),
+  );
 }
