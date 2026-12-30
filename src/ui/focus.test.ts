@@ -123,6 +123,20 @@ describe("moveFocus", () => {
     expect(focused()).toBe("r0t1");
   });
 
+  it("reads each candidate's box once per press", () => {
+    layer(SCREEN, ...rows(3, 3));
+    $("r0t0").focus();
+    const reads = new Map<string, number>();
+    for (const el of document.querySelectorAll("[data-focusable]")) {
+      const read = el.getBoundingClientRect;
+      el.getBoundingClientRect = () => (reads.set(el.id, (reads.get(el.id) ?? 0) + 1), read());
+    }
+    expect(moveFocus("down")).toBe(true);
+    expect([...reads.entries()].filter(([id]) => id !== "r0t0")).toEqual(
+      ["r0t1", "r0t2", "r1t0", "r1t1", "r1t2"].map((id) => [id, 1]),
+    );
+  });
+
   it("focuses the layer's data-autofocus when nothing in it has focus", () => {
     layer(SCREEN, ...rows(3));
     $("r0t1").dataset.autofocus = "";

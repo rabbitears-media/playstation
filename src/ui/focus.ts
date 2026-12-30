@@ -40,10 +40,8 @@ export function score(a: Box, b: Box, dir: Direction): number | undefined {
   return Math.max(0, along) + gap * 4 + centers * 0.1;
 }
 
-const shown = (el: Element) => {
-  const r = el.getBoundingClientRect();
-  return r.width > 0 && r.height > 0;
-};
+const hasArea = (r: DOMRect) => r.width > 0 && r.height > 0;
+const shown = (el: Element) => hasArea(el.getBoundingClientRect());
 
 /** The layer focus moves within: the last [data-layer] shown, else the document's body. */
 export function activeLayer(doc: Document = document): Element {
@@ -94,8 +92,9 @@ export function moveFocus(dir: Direction, doc: Document = document): boolean {
   let best: HTMLElement | undefined;
   let bestScore = Infinity;
   for (const el of layer.querySelectorAll<HTMLElement>(FOCUSABLE)) {
-    if (el === current || !shown(el)) continue;
-    const s = score(from, el.getBoundingClientRect(), dir);
+    if (el === current) continue;
+    const box = el.getBoundingClientRect();
+    const s = hasArea(box) ? score(from, box, dir) : undefined;
     if (s !== undefined && s < bestScore) [best, bestScore] = [el, s];
   }
   if (!best) return false;
