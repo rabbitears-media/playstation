@@ -24,7 +24,7 @@ import { resumeOrStart, type PlayIntent } from "../../app/play-key";
 import { stateStep } from "../../app/watch-mark";
 import { focusFirst } from "../focus";
 import { useModel, useModelState } from "../model-context";
-import { useNav, useShown, type Params } from "../nav";
+import { useNavActions, useShown, type Params } from "../nav";
 import { Art, Bar, TileRow, usePlayer, usePlayKey } from "../tiles";
 import { WatchMark } from "../watch-mark";
 import "./detail.css";
@@ -87,6 +87,10 @@ export function Detail({ params }: { params: Params }) {
 
 function DetailPage({ page, params }: { page: Page; params: Params }) {
   const play = usePlayIntent(params);
+  const seasons = useMemo(
+    () => (page.kind === "show" ? seasonTiles(page, params) : []),
+    [page, params],
+  );
   const target = pagePlay(page);
   const ref = usePlayKey<HTMLDivElement>(target && (() => play(target.intent)));
   const { item } = page;
@@ -163,7 +167,7 @@ function DetailPage({ page, params }: { page: Page; params: Params }) {
         </div>
       </div>
       {page.kind === "show" && page.seasons.length ? (
-        <TileRow title="Seasons" tiles={seasonTiles(page, params)} />
+        <TileRow title="Seasons" tiles={seasons} />
       ) : null}
     </div>
   );
@@ -246,7 +250,7 @@ function EpisodeRow(p: {
   current: boolean;
   params: Params;
 }) {
-  const nav = useNav();
+  const nav = useNavActions();
   const play = usePlayIntent(p.params);
   const { episode: e, state } = p;
   const ref = usePlayKey<HTMLButtonElement>(() => play(resumeOrStart(e.id, state)));

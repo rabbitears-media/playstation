@@ -2,13 +2,13 @@
 // over it, then the title and its line. The Play key plays a tile as its page's Play/Resume would.
 import { serverUrl } from "@rabbit-ears/core/server-url";
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readProgress, readStates, type TileData } from "../app/library";
 import type { Model } from "../app/model";
 import { playRoute } from "../app/play-key";
 import { setPlayKey } from "./input";
 import { useModel, useModelState } from "./model-context";
-import { useNav, type Params, type Route } from "./nav";
+import { useNavActions, type Params, type Route } from "./nav";
 import { WatchMark } from "./watch-mark";
 import "./tiles.css";
 
@@ -85,11 +85,7 @@ const pushedFrom = new WeakSet<Route[]>();
  */
 export function usePlayer() {
   const model = useModel();
-  const nav = useNav();
-  const stack = useRef(nav.stack);
-  useEffect(() => {
-    stack.current = nav.stack;
-  });
+  const nav = useNavActions();
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -98,24 +94,26 @@ export function usePlayer() {
     };
   }, []);
   const pending = useRef(false);
-  const push = (params: Params, from: Route[]) => {
-    if (!mounted.current || stack.current !== from || pushedFrom.has(from)) return;
-    pushedFrom.add(from);
-    nav.push("player", params);
-  };
-  return {
-    now: (params: Params) => push(params, stack.current),
-    /** What a tile plays, alone when it says so, once the requests deciding it answer. */
-    tile: (t: Pick<TileData, "play" | "alone">) => {
-      if (pending.current) return;
-      pending.current = true;
-      const from = stack.current;
-      playRoute(model.viewer, t)
-        .then((params) => params && push(params, from))
-        .catch((e) => console.error("Couldn’t play it.", e))
-        .finally(() => (pending.current = false));
-    },
-  };
+  return useMemo(() => {
+    const push = (params: Params, from: Route[]) => {
+      if (!mounted.current || nav.getStack() !== from || pushedFrom.has(from)) return;
+      pushedFrom.add(from);
+      nav.push("player", params);
+    };
+    return {
+      now: (params: Params) => push(params, nav.getStack()),
+      /** What a tile plays, alone when it says so, once the requests deciding it answer. */
+      tile: (t: Pick<TileData, "play" | "alone">) => {
+        if (pending.current) return;
+        pending.current = true;
+        const from = nav.getStack();
+        playRoute(model.viewer, t)
+          .then((params) => params && push(params, from))
+          .catch((e) => console.error("Couldn’t play it.", e))
+          .finally(() => (pending.current = false));
+      },
+    };
+  }, [model, nav]);
 }
 
 /** Registers fn as the Play key of the element ref holds, for as long as it is mounted. */
@@ -168,8 +166,8 @@ export function Bar({ fraction }: { fraction?: number }) {
 }
 
 /** OK opens the tile's page, or plays what has none, as a video. */
-export function Tile({ tile, wide }: { tile: TileData; wide?: boolean }) {
-  const nav = useNav();
+export const Tile = memo(function Tile({ tile, wide }: { tile: TileData; wide?: boolean }) {
+  const nav = useNavActions();
   const player = usePlayer();
   const play = tile.play && (() => player.tile(tile));
   const ref = usePlayKey<HTMLButtonElement>(play);
@@ -193,10 +191,10 @@ export function Tile({ tile, wide }: { tile: TileData; wide?: boolean }) {
       {tile.line ? <span className="tile-line">{tile.line}</span> : null}
     </button>
   );
-}
+});
 
 /** A titled row of tiles that keeps its place, scrolling sideways. */
-export function TileRow(p: {
+export const TileRow = memo(function TileRow(p: {
   title: string;
   tiles: TileData[];
   wide?: boolean;
@@ -214,10 +212,10 @@ export function TileRow(p: {
       </div>
     </section>
   );
-}
+});
 
 /** A grid of poster tiles that keeps its place. */
-export function TileGrid({ tiles }: { tiles: TileData[] }) {
+export const TileGrid = memo(function TileGrid({ tiles }: { tiles: TileData[] }) {
   return (
     <div className="grid" data-section>
       {tiles.map((t) => (
@@ -225,4 +223,4 @@ export function TileGrid({ tiles }: { tiles: TileData[] }) {
       ))}
     </div>
   );
-}
+});

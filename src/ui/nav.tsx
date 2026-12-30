@@ -20,8 +20,8 @@ export interface Route {
   params: Params;
 }
 
-export interface Nav {
-  stack: Route[];
+/** What a screen does to the stack; its identity never changes, so reading it never re-renders. */
+export interface NavActions {
   push(name: string, params?: Params): void;
   /** Pops the top screen; false when none is pushed. */
   pop(): boolean;
@@ -29,11 +29,20 @@ export interface Nav {
   replace(name: string, params?: Params): void;
   /** Keeps every screen from showing until the returned release is called; holds may overlap. */
   hold(): () => void;
-  /** A hold is in place. */
+  /** The screens pushed now, read without subscribing. */
+  getStack(): Route[];
+}
+
+/** The screens pushed, and whether a hold is in place. */
+export interface NavState {
+  stack: Route[];
   held: boolean;
 }
 
-const NavContext = createContext<Nav | null>(null);
+export type Nav = NavActions & NavState;
+
+const ActionsContext = createContext<NavActions | null>(null);
+const StateContext = createContext<NavState | null>(null);
 const ShownContext = createContext(true);
 
 /** Provides whether the screens inside show. */
@@ -47,10 +56,24 @@ export function useShown(): boolean {
   return useContext(ShownContext);
 }
 
+/** The actions alone: reading them never re-renders on a stack or hold change. */
+export function useNavActions(): NavActions {
+  const a = useContext(ActionsContext);
+  if (!a) throw new Error("useNavActions outside NavProvider");
+  return a;
+}
+
+/** The stack and hold, re-rendering on each change. */
+export function useNavState(): NavState {
+  const s = useContext(StateContext);
+  if (!s) throw new Error("useNavState outside NavProvider");
+  return s;
+}
+
 export function useNav(): Nav {
-  const n = useContext(NavContext);
-  if (!n) throw new Error("useNav outside NavProvider");
-  return n;
+  const actions = useNavActions();
+  const state = useNavState();
+  return useMemo(() => ({ ...actions, ...state }), [actions, state]);
 }
 
 export function NavProvider({ children }: { children: ReactNode }) {
@@ -90,9 +113,15 @@ export function NavProvider({ children }: { children: ReactNode }) {
     return () => setHolds((n) => n - 1);
   }, []);
   const held = holds > 0;
-  const nav = useMemo(
-    () => ({ stack, push, pop, replace, hold, held }),
-    [stack, push, pop, replace, hold, held],
+  const getStack = useCallback(() => stackRef.current, []);
+  const actions = useMemo(
+    () => ({ push, pop, replace, hold, getStack }),
+    [push, pop, replace, hold, getStack],
   );
-  return <NavContext.Provider value={nav}>{children}</NavContext.Provider>;
+  const state = useMemo(() => ({ stack, held }), [stack, held]);
+  return (
+    <ActionsContext.Provider value={actions}>
+      <StateContext.Provider value={state}>{children}</StateContext.Provider>
+    </ActionsContext.Provider>
+  );
 }

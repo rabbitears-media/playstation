@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { focusFirst } from "./focus";
 import { useAction } from "./input";
 import { useModel, useModelState } from "./model-context";
-import { NavProvider, Shown, useNav } from "./nav";
+import { NavProvider, Shown, useNavActions, useNavState } from "./nav";
 import { ROUTES, TABS } from "./routes";
 
 export function Shell() {
@@ -21,10 +21,11 @@ export function Shell() {
 function Stack() {
   const model = useModel();
   const { profileId } = useModelState();
-  const nav = useNav();
+  const nav = useNavActions();
+  const { stack, held } = useNavState();
   const [tab, setTab] = useState(TABS[0].key);
-  const top = nav.stack[nav.stack.length - 1];
-  const shown = !top && !nav.held;
+  const top = stack[stack.length - 1];
+  const shown = !top && !held;
   useAction((a) => {
     if (a !== "back") return false;
     if (!nav.pop()) model.switchProfile();
@@ -75,9 +76,7 @@ function Stack() {
           </Shown>
         </main>
       </div>
-      <Shown value={!nav.held}>
-        {Pushed && <Pushed key={nav.stack.length} params={top.params} />}
-      </Shown>
+      <Shown value={!held}>{Pushed && <Pushed key={stack.length} params={top.params} />}</Shown>
     </>
   );
 }

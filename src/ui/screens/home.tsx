@@ -2,13 +2,13 @@
 // hero.
 import { CONTINUE_WATCHING, TRY_AGAIN } from "@rabbit-ears/core/copy";
 import { useQuery } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { homeSections, readHome, type Hero as HeroData } from "../../app/home";
 import { playerParams } from "../../app/play-key";
 import { useAction } from "../input";
 import { useModel, useModelState } from "../model-context";
 import type { Params } from "../nav";
-import { useNav, useShown } from "../nav";
+import { useNavActions, useShown } from "../nav";
 import { Art, Bar, TileRow, usePlayer, usePlayKey } from "../tiles";
 import "./home.css";
 
@@ -29,7 +29,7 @@ export function Home(_: { params: Params }) {
     resume.scrollIntoView?.({ block: "nearest" });
     return true;
   });
-  const sections = home.data ? homeSections(home.data) : [];
+  const sections = useMemo(() => (home.data ? homeSections(home.data) : []), [home.data]);
   return (
     <div className="home" data-testid="home" ref={root} data-scroll>
       {home.isPending ? (
@@ -57,7 +57,7 @@ export function Home(_: { params: Params }) {
 
 /** The title in progress, large: Resume plays on from its place, Details opens its page. */
 function Hero({ hero }: { hero: HeroData }) {
-  const nav = useNav();
+  const nav = useNavActions();
   const player = usePlayer();
   const resume = () =>
     player.now(playerParams({ id: hero.id, from: "resume", edition: hero.edition, in: hero.in }));

@@ -25,7 +25,7 @@ import {
 import { focusFirst } from "../focus";
 import { useAction } from "../input";
 import { useModel, useModelState } from "../model-context";
-import { useNav, type Params } from "../nav";
+import { useNavActions, type Params } from "../nav";
 import "./player.css";
 
 /** Controls fade this long after the last press while playing. */
@@ -52,7 +52,7 @@ export function Player({ params }: { params: Params }) {
 function PlayerScreen({ params }: { params: Params }) {
   const model = useModel();
   const { server, me, profileId } = useModelState();
-  const nav = useNav();
+  const nav = useNavActions();
   const queries = useQueryClient();
   const video = useRef<HTMLVideoElement>(null);
   const root = useRef<HTMLDivElement>(null);
