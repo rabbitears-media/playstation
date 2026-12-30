@@ -12,12 +12,12 @@ import { PlaybackSession } from "../src/app/playback";
 import { openWho, profilesOf } from "../src/app/profiles";
 import { search } from "../src/app/search";
 import { findServer } from "../src/app/server";
-import { json, none, testPlatform } from "../src/app/test-server";
+import { BASE, json, none, testPlatform } from "../src/app/test-server";
+import { API_VERSION } from "../src/app/version";
 import { App } from "../src/ui/app";
 import { setAutoplay } from "@rabbit-ears/core/data";
 
 const SETS = ["0.60.0", "current", "future"];
-const BASE = "https://media.example.com";
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
 interface Recorded {
@@ -74,6 +74,10 @@ function signedIn(set: string) {
 }
 
 afterEach(cleanup);
+
+it("holds the current answers of the server release core is pinned to", () => {
+  expect(recorded("current").answer("getHealth.json").version).toBe(API_VERSION);
+});
 
 describe.each(SETS)("the %s server's answers", (set) => {
   const { answer, path } = recorded(set);
