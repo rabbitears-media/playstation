@@ -27,6 +27,10 @@ export interface Nav {
   pop(): boolean;
   /** Replaces the top screen, as the player does when it moves to the next episode. */
   replace(name: string, params?: Params): void;
+  /** Keeps every screen from showing until the returned release is called; holds may overlap. */
+  hold(): () => void;
+  /** A hold is in place. */
+  held: boolean;
 }
 
 const NavContext = createContext<Nav | null>(null);
@@ -36,8 +40,8 @@ const ShownContext = createContext(true);
 export const Shown = ShownContext.Provider;
 
 /**
- * False while the screen is covered: its queries wait, so focus, reconnecting and invalidation
- * read nothing for it, and read once what went stale as it shows again.
+ * False while the screen is covered or held: its queries wait, so focus, reconnecting and
+ * invalidation read nothing for it, and read once what went stale as it shows again.
  */
 export function useShown(): boolean {
   return useContext(ShownContext);
@@ -80,6 +84,15 @@ export function NavProvider({ children }: { children: ReactNode }) {
     setStack((s) => s.slice(0, -1));
     return true;
   }, []);
-  const nav = useMemo(() => ({ stack, push, pop, replace }), [stack, push, pop, replace]);
+  const [holds, setHolds] = useState(0);
+  const hold = useCallback(() => {
+    setHolds((n) => n + 1);
+    return () => setHolds((n) => n - 1);
+  }, []);
+  const held = holds > 0;
+  const nav = useMemo(
+    () => ({ stack, push, pop, replace, hold, held }),
+    [stack, push, pop, replace, hold, held],
+  );
   return <NavContext.Provider value={nav}>{children}</NavContext.Provider>;
 }

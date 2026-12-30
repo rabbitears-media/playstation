@@ -2,8 +2,8 @@
 import type { Schemas } from "@rabbit-ears/core";
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { ADULT, FakeServer, testModel } from "../app/test-server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ADULT, FakeServer, json, none, testModel } from "../app/test-server";
 import type { Action, Input } from "../platform/platform";
 import { InputProvider } from "./input";
 import { ModelContext } from "./model-context";
@@ -11,6 +11,8 @@ import { Shell } from "./shell";
 
 const AT = "2026-12-24T00:00:00Z";
 const MOVIE = "00000000-0000-4000-8000-000000000001";
+const NEXT = "00000000-0000-4000-8000-000000000002";
+const [S1, S2] = ["50000000-0000-4000-8000-000000000001", "50000000-0000-4000-8000-000000000002"];
 
 const movie: Schemas["Item"] = {
   id: MOVIE,
@@ -42,6 +44,7 @@ const browsing = () =>
 function showShell(server: FakeServer, staleTime: number) {
   const model = testModel(server, "token");
   model.chooseProfile(ADULT);
+  model.platform.playback = { snapshot: async () => ({}) as never, load: () => () => {} };
   let listener: ((a: Action) => void) | undefined;
   const input: Input = { listen: (fn) => ((listener = fn), () => {}) };
   const queries = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });
@@ -60,8 +63,13 @@ function showShell(server: FakeServer, staleTime: number) {
 const count = (server: FakeServer, key: string) => server.keys().filter((k) => k === key).length;
 const settle = () => act(() => new Promise((r) => setTimeout(r, 20)));
 
+beforeEach(() => {
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+});
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   focusManager.setFocused(undefined);
 });
 
@@ -89,5 +97,83 @@ describe("the browse layer under a pushed screen", () => {
     await waitFor(() => expect(count(server, HOME)).toBe(2));
     await settle();
     expect([count(server, HOME), count(server, LIBRARIES)]).toEqual([2, 2]);
+  });
+});
+
+const stream = (sessionId: string) =>
+  ({
+    sessionId,
+    mediaFileId: "f0000000-0000-4000-8000-000000000001",
+    entry: {
+      position: 0,
+      verdict: "direct_play",
+      videoAction: "copy",
+      audioAction: "copy",
+      subtitleAction: "none",
+      bad: false,
+    },
+    streamUrl: `/api/v2/streams/${sessionId}/0/file`,
+    streamKind: "file",
+    positionMs: 0,
+    negotiated: { verdict: "direct_play", width: 1920, height: 1080, bitrate: 8_000_000 },
+    rungs: [],
+    sidecars: [],
+  }) satisfies Schemas["PlaybackStream"];
+
+const STARTS = "POST /playback/sessions";
+
+/** An answer held until the returned release is called. */
+function held() {
+  let release = () => {};
+  const answer = () => new Promise<Response>((r) => (release = () => r(none())));
+  return { answer, release: () => act(async () => release()) };
+}
+
+describe("the player's exit", () => {
+  it("reads Home once, after the server has the session's end", async () => {
+    const end = held();
+    const server = browsing()
+      .on(STARTS, json(stream(S1), 201))
+      .on(`DELETE /playback/sessions/${S1}`, end.answer);
+    const { send } = showShell(server, 30_000);
+    fireEvent.click(await screen.findByText("Resume"));
+    await waitFor(() => expect(count(server, STARTS)).toBe(1));
+    await send("back");
+    await waitFor(() => expect(count(server, `DELETE /playback/sessions/${S1}`)).toBe(1));
+    await settle();
+    expect(count(server, HOME)).toBe(1);
+
+    await end.release();
+    await waitFor(() => expect(count(server, HOME)).toBe(2));
+    await settle();
+    expect([count(server, HOME), count(server, LIBRARIES)]).toEqual([2, 1]);
+  });
+
+  it("reads nothing below as Up next plays on", async () => {
+    const end = held();
+    const server = browsing()
+      .on(STARTS, json(stream(S1), 201), json(stream(S2), 201))
+      .on(`DELETE /playback/sessions/${S1}`, none())
+      .on(`DELETE /playback/sessions/${S2}`, end.answer)
+      .on(`GET /profiles/${ADULT}/up-next/${MOVIE}`, { itemId: NEXT, kind: "movie", title: "T2" });
+    const { send } = showShell(server, 30_000);
+    fireEvent.click(await screen.findByText("Resume"));
+    await waitFor(() => expect(count(server, STARTS)).toBe(1));
+    const video = screen.getByTestId("player").querySelector("video")!;
+    Object.defineProperty(video, "duration", { value: 1500, configurable: true });
+    act(() => void video.dispatchEvent(new Event("ended")));
+    await screen.findByText("Next up: T2");
+    await send("playPause");
+    await waitFor(() => expect(count(server, STARTS)).toBe(2));
+    await settle();
+    expect([count(server, HOME), count(server, LIBRARIES)]).toEqual([1, 1]);
+
+    await send("back");
+    await settle();
+    expect(count(server, HOME)).toBe(1);
+    await end.release();
+    await waitFor(() => expect(count(server, HOME)).toBe(2));
+    await settle();
+    expect([count(server, HOME), count(server, LIBRARIES)]).toEqual([2, 1]);
   });
 });

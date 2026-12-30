@@ -24,7 +24,7 @@ function Stack() {
   const nav = useNav();
   const [tab, setTab] = useState(TABS[0].key);
   const top = nav.stack[nav.stack.length - 1];
-  const shown = !top;
+  const shown = !top && !nav.held;
   useAction((a) => {
     if (a !== "back") return false;
     if (!nav.pop()) model.switchProfile();
@@ -73,7 +73,9 @@ function Stack() {
           </Shown>
         </main>
       </div>
-      {Pushed && <Pushed key={nav.stack.length} params={top.params} />}
+      <Shown value={!nav.held}>
+        {Pushed && <Pushed key={nav.stack.length} params={top.params} />}
+      </Shown>
     </>
   );
 }

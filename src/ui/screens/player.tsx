@@ -40,6 +40,9 @@ const containerOf = (playlist?: string, n?: string, collection?: string): Contai
       ? { collectionId: collection }
       : {};
 
+/** The queries showing the profile's watching, which a session moves. */
+const WATCHING = ["home", "watch-states", "show-progress", "detail", "season", "search"];
+
 export function Player({ params }: { params: Params }) {
   // Up next replaces this screen with the next title's, which starts afresh.
   return <PlayerScreen key={JSON.stringify(params)} params={params} />;
@@ -70,7 +73,7 @@ function PlayerScreen({ params }: { params: Params }) {
     modes.current = profile;
   });
   const { id, from, alone, playlist, n, collection, edition } = params;
-  const { pop, replace } = nav;
+  const { pop, replace, hold } = nav;
 
   const item = useQuery({
     queryKey: ["item", profileId, id],
@@ -85,6 +88,9 @@ function PlayerScreen({ params }: { params: Params }) {
   useEffect(() => {
     const v = video.current!;
     let left = false;
+    // The screens below wait until the server has the session's end. Held from the start, so the
+    // render that shows them again is held too.
+    const release = hold();
     const where = containerOf(playlist, n, collection);
     void editionFor(model.viewer, id, from, edition).then((editionId) => {
       if (left) return;
@@ -143,12 +149,30 @@ function PlayerScreen({ params }: { params: Params }) {
       off.abort();
       clearTimeout(idle.current);
       clearTimeout(settle.current);
-      // Watched marks refresh once the server has the final position; artwork stays as it is.
-      void Promise.resolve(playing.current?.close()).finally(() =>
-        queries.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "art" }),
-      );
+      // What shows watching is read again, once, as each screen shows after the session's end.
+      void Promise.resolve(playing.current?.close()).finally(() => {
+        void queries.invalidateQueries({
+          predicate: (q) => WATCHING.includes(q.queryKey[0] as string),
+          refetchType: "none",
+        });
+        release();
+      });
     };
-  }, [model, server, profileId, id, from, alone, playlist, n, collection, edition, pop, queries]);
+  }, [
+    model,
+    server,
+    profileId,
+    id,
+    from,
+    alone,
+    playlist,
+    n,
+    collection,
+    edition,
+    pop,
+    hold,
+    queries,
+  ]);
 
   // A card takes focus as it shows.
   useEffect(() => {
