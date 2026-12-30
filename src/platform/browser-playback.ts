@@ -86,6 +86,8 @@ export function browserPlayback(): Playback {
         video.removeEventListener("loadedmetadata", seek);
         hls?.destroy();
         video.removeAttribute("src");
+        // Without a load the element keeps the file it played, and its decoder.
+        video.load();
       };
     },
   };

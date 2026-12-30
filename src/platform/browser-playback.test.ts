@@ -68,4 +68,14 @@ describe("browser playback", () => {
       expect.objectContaining({ backBufferLength: 30 }),
     ]);
   });
+
+  it("lets go of a played file's resource on release", () => {
+    const video = document.createElement("video");
+    const srcAtLoad: (string | null)[] = [];
+    vi.spyOn(video, "load").mockImplementation(() => srcAtLoad.push(video.getAttribute("src")));
+    const release = browserPlayback().load(video, URL, stream(), () => {});
+    expect(video.getAttribute("src")).toBe(URL);
+    release();
+    expect(srcAtLoad).toEqual([null]);
+  });
 });
