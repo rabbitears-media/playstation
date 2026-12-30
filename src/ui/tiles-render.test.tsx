@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ADULT, FakeServer, KID, testModel } from "../app/test-server";
 import { ModelContext } from "./model-context";
@@ -101,5 +101,42 @@ describe("browse tiles", () => {
     expect(marks.arts).toBe(renders);
     unmount();
     expect(Fake.live()).toHaveLength(0);
+  });
+
+  it("load a row's art only once the row is near its screen's view", async () => {
+    Fake.install();
+    const server = new FakeServer();
+    const model = testModel(server, "token");
+    model.chooseProfile(ADULT);
+    const { container } = render(
+      <ModelContext.Provider value={model}>
+        <QueryClientProvider client={new QueryClient()}>
+          <NavProvider>
+            <div data-scroll>
+              <TileRow title="near" tiles={tilesOf(3)} />
+              <TileRow title="far" tiles={tilesOf(3).map((t) => ({ ...t, art: `/far/${t.id}` }))} />
+            </div>
+          </NavProvider>
+        </QueryClientProvider>
+      </ModelContext.Provider>,
+    );
+    const [screen, near, far] = [
+      container.querySelector("[data-scroll]")!,
+      ...container.querySelectorAll("section"),
+    ];
+    // Only the rows are watched, against the screen, until one is near.
+    expect(Fake.live().map((io) => io.options.root)).toEqual([screen]);
+    expect([...Fake.live()[0].observed]).toEqual([near, far]);
+    act(() => Fake.live()[0].show(near));
+    const strip = near.querySelector(".strip")!;
+    const tileArts = [...strip.querySelectorAll(".art")];
+    expect(Fake.live().map((io) => io.options.root)).toEqual([screen, strip]);
+    expect([...Fake.live()[1].observed]).toEqual(tileArts);
+    expect(server.keys()).toEqual([]);
+    // A tile further along the near row loads when it comes near, a far row's not at all.
+    act(() => Fake.live()[1].show(tileArts[2]));
+    await waitFor(() => expect(server.keys()).toEqual(["GET /art/2"]));
+    expect(far.querySelector(".strip")).not.toBeNull();
+    expect(Fake.live().some((io) => io.observed.has(far.querySelector(".art")!))).toBe(false);
   });
 });

@@ -2,7 +2,17 @@
 // over it, then the title and its line. The Play key plays a tile as its page's Play/Resume would.
 import { serverUrl } from "@rabbit-ears/core/server-url";
 import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { readProgress, readStates, type TileData } from "../app/library";
 import type { Model } from "../app/model";
 import { playRoute } from "../app/play-key";
@@ -127,19 +137,33 @@ export function usePlayKey<T extends Element>(fn: (() => void) | undefined) {
   return ref;
 }
 
+/** Whether the row a tile is in is near its scroll root's view; a row's art waits on it. */
+const RowNear = createContext(true);
+
+/**
+ * Whether el has come near its nearest [data-scroll] container's view, or the window's, and stays
+ * so; at once without IntersectionObserver. It does not look while wait.
+ */
+function useNear(ref: RefObject<Element | null>, wait = false): boolean {
+  const [near, setNear] = useState(() => typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    const el = ref.current;
+    if (near || wait || !el) return;
+    return observeNear(el, el.closest("[data-scroll]"), () => setNear(true));
+  }, [ref, near, wait]);
+  return near;
+}
+
 /**
  * lazy loads the image only once it is near the nearest [data-scroll] container's view, or the
- * window's; everywhere without IntersectionObserver, at once.
+ * window's, and the row it sits in is near its own; everywhere without IntersectionObserver, at
+ * once.
  */
 export function Art(p: { path?: string; className?: string; lazy?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [near, setNear] = useState(() => !p.lazy || typeof IntersectionObserver === "undefined");
-  useEffect(() => {
-    const el = ref.current;
-    if (near || !el) return;
-    return observeNear(el, el.closest("[data-scroll]"), () => setNear(true));
-  }, [near]);
-  const src = useArt(near ? p.path : undefined);
+  const rowNear = useContext(RowNear);
+  const seen = useNear(ref, !p.lazy || !rowNear);
+  const src = useArt(!p.lazy || seen ? p.path : undefined);
   return (
     <div className={p.className ?? "art"} ref={ref}>
       {src ? <img src={src} alt="" draggable={false} /> : null}
@@ -191,16 +215,20 @@ export const TileRow = memo(function TileRow(p: {
   testid?: string;
   children?: ReactNode;
 }) {
+  const ref = useRef<HTMLElement>(null);
+  const near = useNear(ref);
   return (
-    <section className="tile-row" data-testid={p.testid} aria-label={p.title}>
-      <h2 className="row-title">{p.title}</h2>
-      <div className="strip" data-section data-scroll>
-        {p.tiles.map((t) => (
-          <Tile key={t.id} tile={t} wide={p.wide} />
-        ))}
-        {p.children}
-      </div>
-    </section>
+    <RowNear.Provider value={near}>
+      <section ref={ref} className="tile-row" data-testid={p.testid} aria-label={p.title}>
+        <h2 className="row-title">{p.title}</h2>
+        <div className="strip" data-section data-scroll>
+          {p.tiles.map((t) => (
+            <Tile key={t.id} tile={t} wide={p.wide} />
+          ))}
+          {p.children}
+        </div>
+      </section>
+    </RowNear.Provider>
   );
 });
 
