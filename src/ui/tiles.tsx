@@ -7,15 +7,18 @@ import {
   memo,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type FocusEvent,
   type ReactNode,
   type RefObject,
 } from "react";
 import { readProgress, readStates, type TileData } from "../app/library";
 import type { Model } from "../app/model";
 import { playRoute } from "../app/play-key";
+import { gridWindow, measureGrid, type GridMetrics } from "./grid-window";
 import { setPlayKey } from "./input";
 import { useModel, useModelSelector } from "./model-context";
 import { observeNear } from "./near";
@@ -232,11 +235,46 @@ export const TileRow = memo(function TileRow(p: {
   );
 });
 
-/** A grid of poster tiles that keeps its place. */
+/** The length from which a grid mounts only a window, and how many tiles it mounts to measure. */
+const SEED = 48;
+
+/**
+ * A grid of poster tiles that keeps its place. A long one mounts only the rows around the focused
+ * one, padding for the rest, where its layout can be read; elsewhere, every tile.
+ */
 export const TileGrid = memo(function TileGrid({ tiles }: { tiles: TileData[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Unset until measured, false where it cannot be.
+  const [metrics, setMetrics] = useState<GridMetrics | false>();
+  const [focused, setFocused] = useState(0);
+  const long = tiles.length > SEED;
+  useLayoutEffect(() => {
+    if (long && metrics === undefined) setMetrics(measureGrid(ref.current!) ?? false);
+  }, [long, metrics]);
+  const all = { start: 0, end: tiles.length, before: 0, after: 0 };
+  const win =
+    !long || metrics === false
+      ? all
+      : metrics
+        ? gridWindow(tiles.length, metrics.cols, focused, metrics.visibleRows)
+        : { ...all, end: SEED };
+  const pad =
+    long && metrics && (win.before || win.after)
+      ? {
+          paddingTop: metrics.paddingTop + win.before * metrics.pitch,
+          paddingBottom: metrics.paddingBottom + win.after * metrics.pitch,
+        }
+      : undefined;
+  // The window follows the focused tile, by the row it is in.
+  const follow = (e: FocusEvent<HTMLDivElement>) => {
+    const i = Array.prototype.indexOf.call(e.currentTarget.children, e.target);
+    if (!metrics || i < 0) return;
+    const at = win.start + i;
+    setFocused((f) => (Math.floor(f / metrics.cols) === Math.floor(at / metrics.cols) ? f : at));
+  };
   return (
-    <div className="grid" data-section>
-      {tiles.map((t) => (
+    <div className="grid" data-section ref={ref} style={pad} onFocus={follow}>
+      {tiles.slice(win.start, win.end).map((t) => (
         <Tile key={t.id} tile={t} />
       ))}
     </div>
