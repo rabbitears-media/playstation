@@ -1,6 +1,7 @@
 // The on-screen keyboard every text entry uses, driven by the D-pad. A
 // keyboard's printable keys and Backspace type into it too.
 import { useEffect, useRef, useState } from "react";
+import { useShown } from "./nav";
 
 const ROWS = ["abcdefghij", "klmnopqrst", "uvwxyz.-_@", "1234567890", "!#$%&*?+:/"];
 
@@ -21,7 +22,10 @@ export function Keyboard({
     valueRef.current = value;
     changeRef.current = onChange;
   });
+  // A covered keyboard, as under a pushed screen, takes no keys.
+  const shown = useShown();
   useEffect(() => {
+    if (!shown) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "Backspace") changeRef.current(valueRef.current.slice(0, -1));
@@ -31,7 +35,7 @@ export function Keyboard({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [shown]);
   const type = (c: string) => onChange(value + (shift ? c.toUpperCase() : c));
   return (
     <div className="keyboard" role="group" aria-label={label} data-section>
