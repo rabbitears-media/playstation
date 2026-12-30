@@ -13,7 +13,7 @@ export function Library({ params }: { params: Params }) {
   const kind = params.kind as LibraryKind;
   const library = useQuery({
     queryKey: ["library", kind, profileId],
-    queryFn: () => readLibrary(model.viewer, kind),
+    queryFn: ({ signal }) => readLibrary(model.viewerFor(signal), kind),
     enabled: useShown(),
   });
   const tiles = library.data ? libraryTiles(library.data) : [];

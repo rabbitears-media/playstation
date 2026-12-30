@@ -61,12 +61,16 @@ export class Model {
     return (this.platform.fetch ?? globalThis.fetch)(req);
   };
 
-  /** An API client for the server at base, as the device's token when it has one. */
-  apiFor(base: string): Api {
+  /**
+   * An API client for the server at base, as the device's token when it has one; signal aborts
+   * every request it makes.
+   */
+  apiFor(base: string, signal?: AbortSignal): Api {
+    const fetch = signal ? (req: Request) => this.fetch(new Request(req, { signal })) : this.fetch;
     return createApi({
       baseUrl: base + API_BASE,
       tokens: { get: () => this.state.token },
-      fetch: this.reporter.wrap(this.fetch),
+      fetch: this.reporter.wrap(fetch),
       identity: () => ({ clientVersion: APP_VERSION, deviceModel: this.platform.deviceModel }),
     });
   }
@@ -87,8 +91,17 @@ export class Model {
 
   /** What reads as the browsing profile need; throws before a profile is chosen. */
   get viewer(): ViewerCtx {
+    return this.viewerFor();
+  }
+
+  /** The viewer, every request aborted by signal, as a query's when it is cancelled. */
+  viewerFor(signal?: AbortSignal): ViewerCtx {
     if (!this.state.profileId) throw new Error("no profile");
-    return { api: this.api, profile: { id: this.state.profileId } };
+    if (!this.state.server) throw new Error("no server");
+    return {
+      api: this.apiFor(this.state.server.base, signal),
+      profile: { id: this.state.profileId },
+    };
   }
 
   /** Uses server from now on, signed out of any other. */

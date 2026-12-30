@@ -57,7 +57,7 @@ function showShell(server: FakeServer, staleTime: number) {
       </QueryClientProvider>
     </ModelContext.Provider>,
   );
-  return { queries, send: (a: Action) => act(() => listener!(a)) };
+  return { model, queries, send: (a: Action) => act(() => listener!(a)) };
 }
 
 const count = (server: FakeServer, key: string) => server.keys().filter((k) => k === key).length;
@@ -97,6 +97,25 @@ describe("the browse layer under a pushed screen", () => {
     await waitFor(() => expect(count(server, HOME)).toBe(2));
     await settle();
     expect([count(server, HOME), count(server, LIBRARIES)]).toEqual([2, 2]);
+  });
+});
+
+describe("a tab left while it loads", () => {
+  it("aborts its reads", async () => {
+    const server = browsing()
+      .on(LIBRARIES, { items: [{ kind: "movies" }] })
+      .on(`GET /profiles/${ADULT}/watch-state`, { items: [] })
+      .on("GET /items", () => new Promise<Response>(() => {}));
+    const { model } = showShell(server, 0);
+    const reads: Request[] = [];
+    const fetch = model.platform.fetch!;
+    model.platform.fetch = (req) => (reads.push(req), fetch(req));
+    fireEvent.click(await screen.findByTestId("tab-movies"));
+    await waitFor(() => expect(server.keys()).toContain("GET /items"));
+    const listing = reads.find((r) => new URL(r.url).pathname.endsWith("/items"))!;
+    expect(listing.signal.aborted).toBe(false);
+    fireEvent.click(screen.getByTestId("tab-home"));
+    expect(listing.signal.aborted).toBe(true);
   });
 });
 

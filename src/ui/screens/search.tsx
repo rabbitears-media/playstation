@@ -22,7 +22,7 @@ export function Search(_: { params: Params }) {
   }, [text]);
   const found = useQuery({
     queryKey: ["search", profileId, q],
-    queryFn: () => search(model.viewer, q),
+    queryFn: ({ signal }) => search(model.viewerFor(signal), q),
     enabled: !!q && shown,
   });
   return (

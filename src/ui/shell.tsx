@@ -32,10 +32,12 @@ function Stack() {
   });
   const libraries = useQuery({
     queryKey: ["libraries", profileId],
-    queryFn: () =>
-      paged((offset) =>
-        ok(model.api.GET("/libraries", { params: { query: { limit: 200, offset } } })),
-      ),
+    queryFn: ({ signal }) => {
+      const { api } = model.viewerFor(signal);
+      return paged((offset) =>
+        ok(api.GET("/libraries", { params: { query: { limit: 200, offset } } })),
+      );
+    },
     enabled: shown,
   });
   const kinds = new Set<string>((libraries.data ?? []).map((l) => l.kind));

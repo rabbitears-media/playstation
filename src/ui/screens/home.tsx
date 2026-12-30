@@ -17,7 +17,7 @@ export function Home(_: { params: Params }) {
   const { profileId } = useModelState();
   const home = useQuery({
     queryKey: ["home", profileId],
-    queryFn: () => readHome(model.viewer),
+    queryFn: ({ signal }) => readHome(model.viewerFor(signal)),
     enabled: useShown(),
   });
   const root = useRef<HTMLDivElement>(null);

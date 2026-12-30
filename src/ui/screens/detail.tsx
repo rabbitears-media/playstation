@@ -75,7 +75,7 @@ export function Detail({ params }: { params: Params }) {
   const { profileId } = useModelState();
   const query = useQuery({
     queryKey: ["detail", params.id, profileId],
-    queryFn: () => readDetail(model.viewer, params.id),
+    queryFn: ({ signal }) => readDetail(model.viewerFor(signal), params.id),
     enabled: useShown(),
   });
   return (
@@ -174,7 +174,7 @@ export function Season({ params }: { params: Params }) {
   const { profileId } = useModelState();
   const query = useQuery({
     queryKey: ["season", params.id, profileId],
-    queryFn: () => readSeason(model.viewer, params.id),
+    queryFn: ({ signal }) => readSeason(model.viewerFor(signal), params.id),
     enabled: useShown(),
   });
   return (

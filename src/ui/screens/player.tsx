@@ -77,7 +77,8 @@ function PlayerScreen({ params }: { params: Params }) {
 
   const item = useQuery({
     queryKey: ["item", profileId, id],
-    queryFn: () => ok(model.api.GET("/items/{itemId}", { params: { path: { itemId: id } } })),
+    queryFn: ({ signal }) =>
+      ok(model.viewerFor(signal).api.GET("/items/{itemId}", { params: { path: { itemId: id } } })),
     // The detail page read this item; its title need not be asked for again.
     initialData: () => {
       const page = queries.getQueryData<Page>(["detail", id, profileId]);

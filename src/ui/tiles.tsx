@@ -41,8 +41,8 @@ export function useArt(path: string | undefined): string | undefined {
     enabled: !!url && !!token,
     staleTime: "static",
     retry: false,
-    queryFn: async () => {
-      const req = new Request(url!, { headers: { Authorization: `Bearer ${token}` } });
+    queryFn: async ({ signal }) => {
+      const req = new Request(url!, { headers: { Authorization: `Bearer ${token}` }, signal });
       const res = await model.fetch(req);
       if (!res.ok) throw new Error(`Artwork answered ${res.status}`);
       return URL.createObjectURL(await res.blob());
