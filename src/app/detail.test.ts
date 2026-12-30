@@ -1,6 +1,6 @@
 import { createApi, type Schemas } from "@rabbit-ears/core";
 import { replaceEqualDeep } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   onward,
   pagePlay,
@@ -51,8 +51,12 @@ const episodes = [E1, E2, E3].map((id, n) =>
 );
 const items = new Map([item(MOVIE, "movie"), show, season, ...episodes].map((i) => [i.id, i]));
 
-/** The states the server was asked for, by path, in order. */
-const statesAsked: string[] = [];
+/** What the server was asked for, by path, in order. */
+const asked: string[] = [];
+/** Answers held until their promise settles, by path. */
+const holding = new Map<string, Promise<void>>();
+const statesAsked = () => asked.filter((p) => p.includes("/watch-state"));
+afterEach(() => holding.clear());
 
 /**
  * A viewer whose server holds a movie and a show of one season of three episodes, the profile's
@@ -101,7 +105,8 @@ function viewer(states: WatchState[], next?: string) {
   const fetch = async (req: Request) => {
     const url = new URL(req.url);
     const path = url.pathname.replace("/api/v2", "");
-    if (path.includes("/watch-state")) statesAsked.push(path);
+    asked.push(path);
+    await holding.get(path);
     const body = answer(path, url.searchParams);
     return new Response(JSON.stringify(body ?? { error: "not found" }), {
       status: body === undefined ? 404 : 200,
@@ -287,17 +292,29 @@ describe("a page opened from Home's entry of a playlist or collection", () => {
 
 describe("a show's page", () => {
   it("reads only the state of the episode its Play plays: the one its progress names", async () => {
-    statesAsked.length = 0;
+    asked.length = 0;
     const page = await readDetail(viewer([state(E1, 0, true), state(E2, 30_000)], E2), SHOW);
-    expect(statesAsked).toEqual([`/profiles/${P}/watch-state/${E2}`]);
+    expect(statesAsked()).toEqual([`/profiles/${P}/watch-state/${E2}`]);
     expect(pagePlay(page!)?.intent).toEqual({ id: E2, from: "resume", edition: DEFAULT_EDITION });
   });
 
   it("reads only the first episode's state when its progress names none", async () => {
-    statesAsked.length = 0;
+    asked.length = 0;
     const page = await readDetail(viewer([state(E1, 0, true)]), SHOW);
-    expect(statesAsked).toEqual([`/profiles/${P}/watch-state/${E1}`]);
+    expect(statesAsked()).toEqual([`/profiles/${P}/watch-state/${E1}`]);
     expect(pagePlay(page!)?.intent).toEqual({ id: E1, from: "start" });
+  });
+});
+
+describe("an episode's page", () => {
+  it("reads its show alongside its season, by the episode's own showId", async () => {
+    asked.length = 0;
+    let answer = () => {};
+    holding.set(`/items/${SEASON}`, new Promise((r) => (answer = r)));
+    const reading = readDetail(viewer([]), E2);
+    await vi.waitFor(() => expect(asked).toContain(`/items/${SHOW}`));
+    answer();
+    expect(await reading).toMatchObject({ season: { id: SEASON }, show: { id: SHOW } });
   });
 });
 

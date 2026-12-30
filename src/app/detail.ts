@@ -45,11 +45,11 @@ export async function readDetail(ctx: ViewerCtx, id: string): Promise<Page | und
   const item = await findItem(ctx, id);
   if (item?.kind === "movie") return { kind: "title", item, state: await watchState(ctx, id) };
   if (item?.kind === "episode") {
-    const [state, season] = await Promise.all([
+    const [state, season, show] = await Promise.all([
       watchState(ctx, id),
       item.parentId ? findItem(ctx, item.parentId) : undefined,
+      item.showId ? findItem(ctx, item.showId) : undefined,
     ]);
-    const show = season?.parentId ? await findItem(ctx, season.parentId) : undefined;
     return { kind: "title", item, state, season, show };
   }
   if (item?.kind === "show") {
