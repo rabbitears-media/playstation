@@ -70,6 +70,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   focusManager.setFocused(undefined);
 });
 
@@ -97,6 +98,49 @@ describe("the browse layer under a pushed screen", () => {
     await waitFor(() => expect(count(server, HOME)).toBe(2));
     await settle();
     expect([count(server, HOME), count(server, LIBRARIES)]).toEqual([2, 2]);
+  });
+});
+
+const TITLES = "GET /items";
+const STATES = `GET /profiles/${ADULT}/watch-state`;
+
+/** browsing, with the movie in a movie library. */
+const movies = () =>
+  browsing()
+    .on(LIBRARIES, { items: [{ kind: "movies" }] })
+    .on(TITLES, { items: [movie] })
+    .on(STATES, { items: [state] });
+
+describe("the Movies tab", () => {
+  it("keeps its data the same objects through a read that brings nothing new", async () => {
+    const { queries } = showShell(movies(), 30_000);
+    fireEvent.click(await screen.findByTestId("tab-movies"));
+    await screen.findByTestId(`tile-${MOVIE}`);
+    const data = () =>
+      queries
+        .getQueryCache()
+        .findAll()
+        .map((q) => q.state.data);
+    const before = data();
+    await act(() => queries.refetchQueries());
+    data().forEach((d, i) => expect(d).toBe(before[i]));
+  });
+
+  it("reads its titles and marks again only once they are five minutes old", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const server = movies();
+    showShell(server, 30_000);
+    const visit = async (minutes: number) => {
+      fireEvent.click(screen.getByTestId("tab-home"));
+      vi.setSystemTime(Date.now() + minutes * 60_000);
+      fireEvent.click(screen.getByTestId("tab-movies"));
+      await settle();
+      return [count(server, TITLES), count(server, STATES)];
+    };
+    fireEvent.click(await screen.findByTestId("tab-movies"));
+    await screen.findByTestId(`tile-${MOVIE}`);
+    expect(await visit(4)).toEqual([1, 1]);
+    expect(await visit(2)).toEqual([2, 2]);
   });
 });
 

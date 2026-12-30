@@ -43,35 +43,36 @@ export function pageOf(i: { id: string; kind: string }): Open | undefined {
 
 export type LibraryKind = "tv" | "movies";
 
-export interface Library {
-  titles: Item[];
-  progress?: Map<string, Schemas["ShowProgress"]>;
-  states?: Map<string, Schemas["WatchState"]>;
+/** What marks titles, by id: a show's progress, a movie's or episode's state. */
+export interface Marks {
+  progress?: Record<string, Schemas["ShowProgress"]>;
+  states?: Record<string, Schemas["WatchState"]>;
 }
 
-/** The tab's titles, newest first, with what marks them: a show's progress, a movie's state. */
-export async function readLibrary(ctx: ViewerCtx, kind: LibraryKind): Promise<Library> {
-  const tv = kind === "tv";
-  const [titles, progress, states] = await Promise.all([
-    items(ctx.api, { kind: tv ? "show" : "movie", sort: "added" }),
-    tv ? showProgress(ctx) : undefined,
-    tv ? undefined : watchStates(ctx),
-  ]);
-  return { titles, progress, states };
-}
+/** The tab's titles, newest first. */
+export const readTitles = (ctx: ViewerCtx, kind: LibraryKind) =>
+  items(ctx.api, { kind: kind === "tv" ? "show" : "movie", sort: "added" });
 
-export function libraryTiles({ titles, progress, states }: Library): TileData[] {
+/** Every watch state of the profile. */
+export const readStates = async (ctx: ViewerCtx) => Object.fromEntries(await watchStates(ctx));
+
+/** The profile's progress through every show it sees. */
+export const readProgress = async (ctx: ViewerCtx) => Object.fromEntries(await showProgress(ctx));
+
+/** The tab's titles as tiles, marked: a show by its progress, a movie by its state. */
+export function libraryTiles(titles: Item[], { progress, states }: Marks): TileData[] {
+  const ws = states && new Map(Object.entries(states));
   return titles.map((i) => {
     const tv = i.kind === "show";
     return {
       id: i.id,
       title: title(i),
-      line: tv ? showSub(i, progress?.get(i.id)?.seasons) : movieSub(i),
+      line: tv ? showSub(i, progress?.[i.id]?.seasons) : movieSub(i),
       art: i.posterUrl,
       step: tv
-        ? showStep(progress?.get(i.id))
-        : stateStep(states?.get(i.id), (i.metadata?.runtimeMinutes ?? 0) * 60_000),
-      fraction: states && playFraction(i, states),
+        ? showStep(progress?.[i.id])
+        : stateStep(states?.[i.id], (i.metadata?.runtimeMinutes ?? 0) * 60_000),
+      fraction: ws && playFraction(i, ws),
       open: pageOf(i),
       play: { id: i.id, kind: i.kind },
     };

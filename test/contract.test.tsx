@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { readDetail } from "../src/app/detail";
 import { homeSections, readHome } from "../src/app/home";
-import { libraryTiles, readLibrary } from "../src/app/library";
+import { libraryTiles, readProgress, readStates, readTitles } from "../src/app/library";
 import { unauthorized } from "../src/app/mismatch";
 import { Model } from "../src/app/model";
 import { PlaybackSession } from "../src/app/playback";
@@ -107,8 +107,11 @@ describe.each(SETS)("the %s server's answers", (set) => {
   });
 
   it("reads the TV and Movies tabs", async () => {
+    const ctx = signedIn(set).viewer;
     for (const kind of ["tv", "movies"] as const) {
-      const tiles = libraryTiles(await readLibrary(signedIn(set).viewer, kind));
+      const marks =
+        kind === "tv" ? { progress: await readProgress(ctx) } : { states: await readStates(ctx) };
+      const tiles = libraryTiles(await readTitles(ctx, kind), marks);
       expect(tiles.length).toBeGreaterThan(0);
       for (const t of tiles) expect(typeof t.title).toBe("string");
     }

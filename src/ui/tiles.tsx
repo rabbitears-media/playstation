@@ -1,15 +1,38 @@
 // Tiles of titles and the rows and grids they sit in: art with the watch mark and progress bar
 // over it, then the title and its line. The Play key plays a tile as its page's Play/Resume would.
 import { serverUrl } from "@rabbit-ears/core/server-url";
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { TileData } from "../app/library";
+import { readProgress, readStates, type TileData } from "../app/library";
+import type { Model } from "../app/model";
 import { playRoute } from "../app/play-key";
 import { setPlayKey } from "./input";
 import { useModel, useModelState } from "./model-context";
 import { useNav, type Params, type Route } from "./nav";
 import { WatchMark } from "./watch-mark";
 import "./tiles.css";
+
+/**
+ * How long a read of a whole set is reused, as on passing a tab again: a tab's titles and the
+ * marks. The player's exit marks the marks stale sooner.
+ */
+export const WHOLE_SET_STALE_MS = 5 * 60_000;
+
+/** Every watch state of the profile, marking the Movies tab and Search. */
+export const statesQuery = (model: Model, profileId: string | undefined) =>
+  queryOptions({
+    queryKey: ["watch-states", profileId],
+    queryFn: ({ signal }) => readStates(model.viewerFor(signal)),
+    staleTime: WHOLE_SET_STALE_MS,
+  });
+
+/** The profile's progress through every show, marking the TV tab and Search. */
+export const progressQuery = (model: Model, profileId: string | undefined) =>
+  queryOptions({
+    queryKey: ["show-progress", profileId],
+    queryFn: ({ signal }) => readProgress(model.viewerFor(signal)),
+    staleTime: WHOLE_SET_STALE_MS,
+  });
 
 const revoking = new WeakSet<object>();
 
