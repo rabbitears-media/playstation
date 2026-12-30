@@ -29,8 +29,6 @@ export async function press(page: Page, key: Key, times = 1) {
 /** Types text as a keyboard's characters, which the on-screen keyboard takes. */
 export const typeText = (page: Page, text: string) => page.keyboard.type(text);
 
-export const focused = (page: Page) => page.locator(":focus");
-
 /**
  * Presses arrows from wherever focus is toward target until it has focus: down or up while it
  * lies wholly below or above the focused element, else right or left.
@@ -77,7 +75,7 @@ export async function linkCode(page: Page) {
 }
 
 /** A typed API client for server, as token when given. */
-export const client = (server: string, token?: string): Api =>
+const client = (server: string, token?: string): Api =>
   createApi({ baseUrl: server + API_BASE, tokens: { get: () => token } });
 
 export interface Demo {
