@@ -240,6 +240,33 @@ describe("Player", () => {
   });
 });
 
+describe("a title that has played to its end, before Up next answers", () => {
+  it("acts only on Back, which leaves", async () => {
+    const server = new FakeServer()
+      .on("POST /playback/sessions", json(stream(S1), 201))
+      .on(`DELETE /playback/sessions/${S1}`, none())
+      .on(`GET /profiles/${ADULT}/up-next/${ITEM}`, () => new Promise<Response>(() => {}));
+    const { send } = show(server, { id: ITEM, from: "resume" });
+    await started(server);
+    const v = screen.getByTestId("player").querySelector("video")!;
+    act(() => void v.dispatchEvent(new Event("loadeddata")));
+    const head = playhead();
+    end();
+    await waitFor(() => expect(server.keys().some((k) => k.includes("/up-next/"))).toBe(true));
+    const play = vi.mocked(HTMLMediaElement.prototype.play);
+    play.mockClear();
+    send("select");
+    send("playPause");
+    send("right");
+    send("select");
+    expect(play).not.toHaveBeenCalled();
+    expect(head.at()).toBe(0);
+    expect(screen.queryByTestId("left")).toBeNull();
+    send("back");
+    await waitFor(() => expect(screen.getByTestId("left")).toBeTruthy());
+  });
+});
+
 describe("Skip Intro and Skip Credits", () => {
   const segment = (n: number, kind: "intro" | "credits", startMs: number, endMs: number) => ({
     id: `60000000-0000-4000-8000-00000000000${n}`,

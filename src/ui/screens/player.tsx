@@ -60,6 +60,8 @@ function PlayerScreen({ params }: { params: Params }) {
   const [target, setTarget] = useState<number>();
   const [shown, setShown] = useState(true);
   const [error, setError] = useState<string>();
+  // The video played to its end; Up next or the pop that follows is not yet shown.
+  const [ended, setEnded] = useState(false);
   const [next, setNext] = useState<Next>();
   const [segment, setSegment] = useState<Segment>();
   const playing = useRef<Playing>(undefined);
@@ -145,6 +147,7 @@ function PlayerScreen({ params }: { params: Params }) {
     );
     v.addEventListener("play", () => setPaused(false), listen);
     v.addEventListener("pause", () => setPaused(true), listen);
+    v.addEventListener("ended", () => setEnded(true), listen);
     return () => {
       left = true;
       off.abort();
@@ -227,6 +230,11 @@ function PlayerScreen({ params }: { params: Params }) {
       if (a === "back") pop();
       else if (a === "playPause" && next) playNext();
       else return false;
+      return true;
+    }
+    if (ended) {
+      // Anything else would play the ended video again, under the card to come.
+      if (a === "back") pop();
       return true;
     }
     poke();
