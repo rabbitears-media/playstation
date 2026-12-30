@@ -64,8 +64,7 @@ button {
   outline: none;
   transition:
     transform 120ms ease-out,
-    background-color 120ms ease-out,
-    box-shadow 120ms ease-out;
+    background-color 120ms ease-out;
 }
 
 [hidden] {
