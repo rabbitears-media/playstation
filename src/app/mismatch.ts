@@ -49,8 +49,8 @@ export class Unreadable extends Error {
 /** The server at base as a person reads it: without its scheme. */
 export const host = (base: string) => base.replace(/^https?:\/\//, "");
 
-/** How long Health has to answer before it counts as no answer. */
-const PATIENCE = 5_000;
+/** How long Health has to answer before it counts as no answer, here and in finding a server. */
+export const PATIENCE = 5_000;
 
 /** The server's refusal of this build as older than it supports. */
 export const clientTooOld = (e: unknown) =>

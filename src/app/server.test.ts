@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { PATIENCE } from "./mismatch";
 import { candidates, findServer, parseAddress } from "./server";
 import { FakeServer, health, json } from "./test-server";
 
@@ -59,6 +60,33 @@ describe("findServer", () => {
       "https://nas.local/api/v2/health",
       "http://nas.local:8477/api/v2/health",
     ]);
+  });
+
+  it("gives up on a candidate that does not answer within PATIENCE, aborting it, and asks the next", async () => {
+    vi.useFakeTimers();
+    try {
+      const aborted: string[] = [];
+      const urls: string[] = [];
+      const found = findServer(
+        "nas.local",
+        (req) =>
+          new Promise<Response>((resolve, reject) => {
+            urls.push(req.url);
+            if (req.url.startsWith("http:")) return resolve(json(health));
+            req.signal.addEventListener("abort", () => {
+              aborted.push(req.url);
+              reject(new DOMException("aborted", "AbortError"));
+            });
+          }),
+      );
+      await vi.advanceTimersByTimeAsync(PATIENCE - 1);
+      expect(urls).toEqual(["https://nas.local/api/v2/health"]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await found).toEqual({ base: "http://nas.local:8477", encrypted: false, health });
+      expect(aborted).toEqual(["https://nas.local/api/v2/health"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("passes over what answers but is no Rabbit Ears server", async () => {

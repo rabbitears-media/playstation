@@ -2,6 +2,7 @@
 // server's own port, which the person must accept before it is used. A web
 // runtime cannot browse the network for servers, so the address is typed.
 import { API_BASE, createApi, ok, type Schemas } from "@rabbit-ears/core";
+import { PATIENCE } from "./mismatch";
 
 /** The port a server listens on for plain http unless told otherwise. */
 export const DEFAULT_PORT = 8477;
@@ -43,7 +44,7 @@ export function candidates({ host, port }: Address): { base: string; encrypted: 
 
 export class NoServer extends Error {}
 
-/** The first candidate whose health check answers ok; NoServer when none does. */
+/** The first candidate whose health check answers ok within PATIENCE; NoServer when none does. */
 export async function findServer(
   input: string,
   fetch: (req: Request) => Promise<Response> = (r) => globalThis.fetch(r),
@@ -51,11 +52,17 @@ export async function findServer(
   const address = parseAddress(input);
   if (!address) throw new NoServer("That isn’t a server address.");
   for (const c of candidates(address)) {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), PATIENCE);
     try {
-      const health = await ok(createApi({ baseUrl: c.base + API_BASE, fetch }).GET("/health"));
+      const health = await ok(
+        createApi({ baseUrl: c.base + API_BASE, fetch }).GET("/health", { signal: abort.signal }),
+      );
       if (health.status === "ok") return { ...c, health };
     } catch {
       // The next candidate, or none.
+    } finally {
+      clearTimeout(timer);
     }
   }
   throw new NoServer(`No Rabbit Ears server answered at ${input.trim()}.`);
