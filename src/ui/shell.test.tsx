@@ -3,6 +3,7 @@ import type { Schemas } from "@rabbit-ears/core";
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PATIENCE } from "../app/mismatch";
 import { ADULT, FakeServer, json, none, testModel } from "../app/test-server";
 import type { Action, Input } from "../platform/platform";
 import { InputProvider } from "./input";
@@ -240,6 +241,31 @@ describe("the player's exit", () => {
     await waitFor(() => expect(count(server, HOME)).toBe(2));
     await settle();
     expect([count(server, HOME), count(server, LIBRARIES)]).toEqual([2, 1]);
+  });
+
+  it("reads Home after PATIENCE when the server is slow to end the session, and holds again for the next", async () => {
+    const slow = held();
+    const server = browsing()
+      .on(STARTS, json(stream(S1), 201), json(stream(S2), 201))
+      .on(`DELETE /playback/sessions/${S1}`, slow.answer)
+      .on(`DELETE /playback/sessions/${S2}`, () => new Promise<Response>(() => {}));
+    const { send } = showShell(server, 30_000);
+    fireEvent.click(await screen.findByText("Resume"));
+    await waitFor(() => expect(count(server, STARTS)).toBe(1));
+    vi.useFakeTimers();
+    await send("back");
+    await vi.advanceTimersByTimeAsync(PATIENCE - 1);
+    expect(count(server, HOME)).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    vi.useRealTimers();
+    await waitFor(() => expect(count(server, HOME)).toBe(2));
+
+    await slow.release();
+    fireEvent.click(await screen.findByText("Resume"));
+    await waitFor(() => expect(count(server, STARTS)).toBe(2));
+    await send("back");
+    await settle();
+    expect(count(server, HOME)).toBe(2);
   });
 
   it("reads nothing below as Up next plays on", async () => {

@@ -13,6 +13,7 @@ import { SKIP_LABEL, skipMode, type Segment } from "@rabbit-ears/core/segments";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { Page } from "../../app/detail";
+import { PATIENCE } from "../../app/mismatch";
 import { editionFor, play, startAt, type Playing } from "../../app/playback";
 import {
   COUNTDOWN_SECONDS,
@@ -153,14 +154,21 @@ function PlayerScreen({ params }: { params: Params }) {
       off.abort();
       clearTimeout(idle.current);
       clearTimeout(settle.current);
-      // What shows watching is read again, once, as each screen shows after the session's end.
-      void Promise.resolve(playing.current?.close()).finally(() => {
+      // What shows watching is read again, once, as each screen shows after the session's end, or
+      // after PATIENCE if the server is slow to give it.
+      let freed = false;
+      const free = () => {
+        if (freed) return;
+        freed = true;
+        clearTimeout(patience);
         void queries.invalidateQueries({
           predicate: (q) => WATCHING.includes(q.queryKey[0] as string),
           refetchType: "none",
         });
         release();
-      });
+      };
+      const patience = setTimeout(free, PATIENCE);
+      void Promise.resolve(playing.current?.close()).finally(free);
     };
   }, [
     model,
