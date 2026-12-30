@@ -1,6 +1,7 @@
 // Browsing: the top bar of tabs over the tab's screen, and screens pushed over
 // both. Focusing a tab shows it; up from a tab's first row reaches the bar.
-// Back pops a pushed screen, and from a tab returns to Who's watching.
+// Back pops a pushed screen, and from a tab returns to Who's watching. Every pushed screen stays
+// mounted, hidden under the one above, so Back finds it as it was.
 import { ok, paged } from "@rabbit-ears/core";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -44,7 +45,6 @@ function Stack() {
   const kinds = new Set<string>((libraries.data ?? []).map((l) => l.kind));
   const tabs = TABS.filter((t) => !t.library || kinds.has(t.library));
   const current = TABS.find((t) => t.key === tab)!;
-  const Pushed = top && ROUTES[top.name];
   // Focus lands on the screen once it has something to focus.
   useEffect(() => {
     if (!document.activeElement || document.activeElement === document.body) focusFirst();
@@ -76,7 +76,17 @@ function Stack() {
           </Shown>
         </main>
       </div>
-      <Shown value={!held}>{Pushed && <Pushed key={stack.length} params={top.params} />}</Shown>
+      {stack.map((route, i) => {
+        const Pushed = ROUTES[route.name];
+        const covered = i < stack.length - 1;
+        return (
+          <div key={i} hidden={covered}>
+            <Shown value={!covered && !held}>
+              <Pushed params={route.params} />
+            </Shown>
+          </div>
+        );
+      })}
     </>
   );
 }

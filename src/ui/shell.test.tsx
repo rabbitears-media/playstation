@@ -105,6 +105,78 @@ describe("the browse layer under a pushed screen", () => {
 const TITLES = "GET /items";
 const STATES = `GET /profiles/${ADULT}/watch-state`;
 
+const SHOW = "00000000-0000-4000-8000-000000000010";
+const SEASON = "00000000-0000-4000-8000-000000000011";
+const EPISODE = "00000000-0000-4000-8000-000000000012";
+const of = (id: string, kind: Schemas["Item"]["kind"], more: Partial<Schemas["Item"]> = {}) => ({
+  ...movie,
+  id,
+  kind,
+  parsedTitle: kind,
+  metadata: { provider: "tmdb", status: "matched", title: kind },
+  ...more,
+});
+const show = of(SHOW, "show");
+const season = of(SEASON, "season", { parentId: SHOW, seasonNumber: 4 });
+const episode = of(EPISODE, "episode", { parentId: SEASON, showId: SHOW, episodeNumber: 1 });
+const PROGRESS = `GET /profiles/${ADULT}/show-progress/${SHOW}`;
+
+/** Home continuing a show of one season of one episode. */
+function shows() {
+  const server = new FakeServer();
+  return server
+    .on(HOME, { rows: [{ kind: "continue_watching", entries: [{ item: show }] }] })
+    .on(LIBRARIES, { items: [] })
+    .on(`GET /items/${SHOW}`, show)
+    .on(`GET /items/${SEASON}`, season)
+    .on(PROGRESS, {
+      showId: SHOW,
+      seasons: 1,
+      episodes: 1,
+      unwatched: 1,
+      inProgress: false,
+      nextEpisodeId: EPISODE,
+      seasonProgress: [
+        { seasonId: SEASON, episodes: 1, unwatched: 1, inProgress: false, watchStep: 0 },
+      ],
+    })
+    .on(TITLES, () => {
+      const kind = server.sent.at(-1)!.query.get("kind");
+      return json({ items: kind === "season" ? [season] : kind === "episode" ? [episode] : [] });
+    });
+}
+
+describe("a page under a page", () => {
+  it("is still there for Back, which returns focus to the tile it pushed from", async () => {
+    const { send } = showShell(shows(), 0);
+    fireEvent.click(await screen.findByText("Details"));
+    const tile = await screen.findByTestId(`tile-${SEASON}`);
+    tile.focus();
+    fireEvent.click(tile);
+    await screen.findByTestId("season");
+    await send("back");
+    expect(screen.getByTestId(`tile-${SEASON}`)).toBe(tile);
+    expect(document.activeElement).toBe(tile);
+  });
+
+  it("reads nothing while covered, and catches up once shown", async () => {
+    const server = shows();
+    const { queries, send } = showShell(server, 0);
+    fireEvent.click(await screen.findByText("Details"));
+    fireEvent.click(await screen.findByTestId(`tile-${SEASON}`));
+    await screen.findByTestId("season");
+    await settle();
+    expect(count(server, PROGRESS)).toBe(1);
+
+    await act(() => queries.invalidateQueries());
+    await settle();
+    expect(count(server, PROGRESS)).toBe(1);
+
+    await send("back");
+    await waitFor(() => expect(count(server, PROGRESS)).toBe(2));
+  });
+});
+
 /** browsing, with the movie in a movie library. */
 const movies = () =>
   browsing()
