@@ -235,8 +235,11 @@ export const TileRow = memo(function TileRow(p: {
   );
 });
 
-/** The length from which a grid mounts only a window, and how many tiles it mounts to measure. */
-const SEED = 48;
+/** The length from which a grid mounts only a window. */
+const LONG = 48;
+
+/** The tiles a long grid mounts to be measured: two rows or more, up to 8 columns. */
+const SEED = 16;
 
 /**
  * A grid of poster tiles that keeps its place. A long one mounts only the rows around the focused
@@ -247,7 +250,7 @@ export const TileGrid = memo(function TileGrid({ tiles }: { tiles: TileData[] })
   // Unset until measured, false where it cannot be.
   const [metrics, setMetrics] = useState<GridMetrics | false>();
   const [focused, setFocused] = useState(0);
-  const long = tiles.length > SEED;
+  const long = tiles.length > LONG;
   useLayoutEffect(() => {
     if (long && metrics === undefined) setMetrics(measureGrid(ref.current!) ?? false);
   }, [long, metrics]);
