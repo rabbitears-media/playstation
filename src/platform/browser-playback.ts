@@ -55,12 +55,14 @@ export function browserPlayback(): Playback {
       if (stream.streamKind === "hls" && Lib.isSupported()) {
         // The server runs one encoder per session and a request for another rung takes it over,
         // so there is no bandwidth probe on the lowest rung, and loading waits for the
-        // negotiated rung to be chosen. The forward buffer is the server's goal by length alone.
+        // negotiated rung to be chosen. The forward buffer is the server's goal by length alone;
+        // played media past 30 seconds is dropped, which hls.js's default keeps for good.
         const goal = stream.bufferGoalSeconds;
         const x = new Lib({
           startPosition: start,
           autoStartLoad: false,
           testBandwidth: false,
+          backBufferLength: 30,
           ...(goal ? { maxBufferLength: goal, maxBufferSize: 0 } : {}),
         });
         hls = x;

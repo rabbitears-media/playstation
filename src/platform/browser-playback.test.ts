@@ -56,4 +56,16 @@ describe("browser playback", () => {
     p.load(document.createElement("video"), URL, stream({ streamKind: "hls" }), () => {});
     expect(made).toHaveLength(1);
   });
+
+  it("trims played media, and keeps the server's forward buffer by length", async () => {
+    const p = browserPlayback();
+    await p.snapshot(BASE);
+    const video = document.createElement("video");
+    p.load(video, URL, stream({ streamKind: "hls", bufferGoalSeconds: 60 }), () => {});
+    p.load(video, URL, stream({ streamKind: "hls" }), () => {});
+    expect(made).toEqual([
+      expect.objectContaining({ backBufferLength: 30, maxBufferLength: 60, maxBufferSize: 0 }),
+      expect.objectContaining({ backBufferLength: 30 }),
+    ]);
+  });
 });
