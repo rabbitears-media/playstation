@@ -2,10 +2,9 @@
 // TV (episodes, then shows), each marked by the profile's watching. Whatever plays from Search
 // plays alone, and so does Play on a page opened from it.
 import { ok, type Schemas } from "@rabbit-ears/core";
-import { title, type ViewerCtx } from "@rabbit-ears/core/data";
+import { playFraction, title, type ViewerCtx } from "@rabbit-ears/core/data";
 import { episodeSubOut, movieSub, showSub } from "@rabbit-ears/core/format";
-import type { WatchStep } from "@rabbit-ears/core/watched";
-import { pageOf, readProgress, readStates, type TileData } from "./library";
+import { pageOf, readProgress, readStates, type Marks, type TileData } from "./library";
 import { showStep, stateStep } from "./watch-mark";
 
 type Item = Schemas["Item"];
@@ -26,7 +25,8 @@ const hitPage = (i: Item) => {
   return page && { ...page, params: { ...page.params, alone: "1" } };
 };
 
-export function searchSections(r: Schemas["SearchResult"], step: (i: Item) => WatchStep) {
+export function searchSections(r: Schemas["SearchResult"], { progress, states }: Marks) {
+  const ws = states && new Map(Object.entries(states));
   const tile = (i: Item): TileData => ({
     id: i.id,
     title: title(i),
@@ -34,10 +34,14 @@ export function searchSections(r: Schemas["SearchResult"], step: (i: Item) => Wa
       i.kind === "episode"
         ? episodeSubOut(i, i.showTitle)
         : i.kind === "show"
-          ? showSub(i)
+          ? showSub(i, progress?.[i.id]?.seasons)
           : movieSub(i),
     art: i.posterUrl,
-    step: step(i),
+    step:
+      i.kind === "show"
+        ? showStep(progress?.[i.id])
+        : stateStep(states?.[i.id], (i.metadata?.runtimeMinutes ?? 0) * 60_000),
+    fraction: ws && playFraction(i, ws),
     open: hitPage(i),
     play: { id: i.id, kind: i.kind },
     alone: true,
@@ -68,9 +72,5 @@ export async function search(
     r.movies.length || r.episodes.length ? marks.states() : undefined,
     r.shows.length ? marks.progress() : undefined,
   ]);
-  return searchSections(r, (i) =>
-    i.kind === "show"
-      ? showStep(progress?.[i.id])
-      : stateStep(states?.[i.id], (i.metadata?.runtimeMinutes ?? 0) * 60_000),
-  );
+  return searchSections(r, { progress, states });
 }

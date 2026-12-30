@@ -1,7 +1,8 @@
 import { createApi, type Schemas } from "@rabbit-ears/core";
+import { showSub } from "@rabbit-ears/core/format";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EDITION, playRoute } from "./play-key";
-import { search } from "./search";
+import { search, searchSections } from "./search";
 
 const P = "00000000-0000-4000-8000-0000000000aa";
 const AT = "2026-12-24T00:00:00Z";
@@ -90,6 +91,42 @@ describe("search", () => {
       ["TV", [EPISODE, SHOW]],
     ]);
     expect(sections[1].tiles.map((t) => t.step)).toEqual([10, 0]);
+  });
+
+  it("says a show's seasons and draws a movie's and an episode's progress, as the tabs do", async () => {
+    const runtime = {
+      metadata: { provider: "tmdb", status: "matched", runtimeMinutes: 100 },
+    } as const;
+    const withRuntime: Schemas["SearchResult"] = {
+      ...result,
+      movies: [item(MOVIE, "movie", runtime)],
+      episodes: [item(EPISODE, "episode", { ...runtime, showTitle: "Andor" })],
+      shows: [item(SHOW, "show", { metadata: { ...runtime.metadata, runtimeMinutes: 45 } })],
+    };
+    const states = {
+      [MOVIE]: {
+        itemId: MOVIE,
+        positionMs: 3_000_000,
+        watched: false,
+        playCount: 0,
+        changedAt: AT,
+      },
+      [EPISODE]: {
+        itemId: EPISODE,
+        positionMs: 1_500_000,
+        watched: false,
+        playCount: 0,
+        changedAt: AT,
+      },
+    };
+    const progress = {
+      [SHOW]: { showId: SHOW, seasons: 3, episodes: 4, unwatched: 4, inProgress: false },
+    };
+    const [movies, tv] = searchSections(withRuntime, { states, progress });
+    expect(movies.tiles[0].fraction).toBeCloseTo(0.5);
+    expect(tv.tiles.map((t) => t.fraction)).toEqual([0.25, undefined]);
+    expect(tv.tiles[1].line).toBe(showSub(withRuntime.shows[0], 3));
+    expect(tv.tiles[1].line).toContain("3 seasons");
   });
 
   it("asks nothing for blank text", async () => {
