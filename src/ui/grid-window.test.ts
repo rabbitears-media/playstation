@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { columnsOf, gridWindow } from "./grid-window";
+import { afterEach, vi } from "vitest";
+import { columnsOf, gridWindow, measureGrid } from "./grid-window";
 
 describe("columnsOf", () => {
   it("counts the tiles sharing the first one's row", () => {
@@ -68,5 +69,35 @@ describe("gridWindow", () => {
       const { start, end, before, after } = gridWindow(count, cols, count - 1, 1);
       expect(before + Math.ceil((end - start) / cols) + after).toBe(Math.ceil(count / cols));
     }
+  });
+});
+
+describe("measureGrid", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // A grid of 2 columns and 2 rows, 600 layout pixels apart, drawn at scale in a 900px scroller.
+  function grid(scale: number) {
+    const scroller = document.createElement("div");
+    scroller.dataset.scroll = "";
+    const el = document.createElement("div");
+    scroller.append(el);
+    document.body.append(scroller);
+    for (let i = 0; i < 4; i++) el.append(document.createElement("div"));
+    const rect = (top: number, width: number, height: number) =>
+      ({ top, width, height }) as DOMRect;
+    [...el.children].forEach((c, i) =>
+      vi
+        .spyOn(c, "getBoundingClientRect")
+        .mockReturnValue(rect(Math.floor(i / 2) * 600 * scale, 200 * scale, 500 * scale)),
+    );
+    vi.spyOn(el, "getBoundingClientRect").mockReturnValue(rect(0, 1000 * scale, 0));
+    vi.spyOn(el, "offsetWidth", "get").mockReturnValue(1000);
+    vi.spyOn(scroller, "clientHeight", "get").mockReturnValue(900);
+    return el;
+  }
+
+  it("reads the pitch in layout pixels under a scaled root", () => {
+    expect(measureGrid(grid(1))).toMatchObject({ cols: 2, pitch: 600, visibleRows: 2 });
+    expect(measureGrid(grid(0.5))).toMatchObject({ cols: 2, pitch: 600, visibleRows: 2 });
   });
 });

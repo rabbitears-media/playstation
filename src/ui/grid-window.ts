@@ -44,7 +44,7 @@ export function gridWindow(
 
 export interface GridMetrics {
   cols: number;
-  /** A row's height and the gap under it. */
+  /** A row's height and the gap under it, in layout pixels. */
   pitch: number;
   /** The rows that fit the grid's scroll root. */
   visibleRows: number;
@@ -62,7 +62,9 @@ export function measureGrid(grid: HTMLElement): GridMetrics | undefined {
   const cols = columnsOf(tops);
   const first = grid.firstElementChild?.getBoundingClientRect();
   if (!first?.height || cols >= tops.length) return undefined;
-  const pitch = tops[cols] - tops[0];
+  // Rects include the root's scale; the scroller's height and the grid's padding do not.
+  const scale = grid.getBoundingClientRect().width / grid.offsetWidth || 1;
+  const pitch = (tops[cols] - tops[0]) / scale;
   const scroller = grid.closest("[data-scroll]");
   const height = scroller ? scroller.clientHeight : window.innerHeight;
   if (pitch <= 0 || !height) return undefined;

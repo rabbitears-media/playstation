@@ -31,20 +31,27 @@ function press(dir: "up" | "down", n = 1) {
 
 const grid = () => document.querySelector<HTMLElement>(".grid")!;
 
-function show(n: number) {
-  const model = testModel(new FakeServer(), "token");
-  model.chooseProfile(ADULT);
-  render(
+const model = testModel(new FakeServer(), "token");
+model.chooseProfile(ADULT);
+
+function ui(list: ReturnType<typeof tiles>) {
+  return (
     <ModelContext.Provider value={model}>
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={client}>
         <NavProvider>
           <div data-layer data-scroll>
-            <TileGrid tiles={tiles(n)} />
+            <TileGrid tiles={list} />
           </div>
         </NavProvider>
       </QueryClientProvider>
-    </ModelContext.Provider>,
+    </ModelContext.Provider>
   );
+}
+
+const client = new QueryClient();
+
+function show(n: number) {
+  return render(ui(tiles(n)));
 }
 
 const onFocus = (e: FocusEvent) => remember(e.target as Element);
@@ -149,5 +156,30 @@ describe("TileGrid", () => {
     act(() => above.focus());
     expect(press("down")).toBe(true);
     expect(focused()).toBe(56);
+  });
+
+  it("keeps the focused tile mounted as a grid grows past the long threshold", () => {
+    layout();
+    const { rerender } = show(48);
+    act(() => screen.getByTestId("tile-t30").focus());
+    rerender(ui(tiles(49)));
+    expect(mounted()).toContain(30);
+    expect(focused()).toBe(30);
+  });
+
+  it("follows the focused tile where titles are added above it", () => {
+    layout();
+    const { rerender } = show(200);
+    act(() => screen.getByTestId("tile-t0").focus());
+    press("down", 14);
+    expect(focused()).toBe(98);
+    const added = Array.from({ length: 100 }, (_, i) => ({
+      id: `t${1000 + i}`,
+      title: "",
+      line: "",
+    }));
+    rerender(ui([...added, ...tiles(200)]));
+    expect(mounted()).toContain(98);
+    expect(focused()).toBe(98);
   });
 });

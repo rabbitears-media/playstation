@@ -250,7 +250,11 @@ export const TileGrid = memo(function TileGrid({ tiles }: { tiles: TileData[] })
   const ref = useRef<HTMLDivElement>(null);
   // Unset until measured, false where it cannot be.
   const [metrics, setMetrics] = useState<GridMetrics | false>();
-  const [focused, setFocused] = useState(0);
+  const [focusedId, setFocusedId] = useState<string>();
+  const focused = Math.max(
+    0,
+    tiles.findIndex((t) => t.id === focusedId),
+  );
   const long = tiles.length > LONG;
   useLayoutEffect(() => {
     if (long && metrics === undefined) setMetrics(measureGrid(ref.current!) ?? false);
@@ -261,7 +265,7 @@ export const TileGrid = memo(function TileGrid({ tiles }: { tiles: TileData[] })
       ? all
       : metrics
         ? gridWindow(tiles.length, metrics.cols, focused, metrics.visibleRows)
-        : { ...all, end: SEED };
+        : { ...all, end: Math.max(SEED, focused + 1) };
   const pad =
     long && metrics && (win.before || win.after)
       ? {
@@ -272,9 +276,10 @@ export const TileGrid = memo(function TileGrid({ tiles }: { tiles: TileData[] })
   // The window follows the focused tile, by the row it is in.
   const follow = (e: FocusEvent<HTMLDivElement>) => {
     const i = Array.prototype.indexOf.call(e.currentTarget.children, e.target);
-    if (!metrics || i < 0) return;
+    if (i < 0) return;
     const at = win.start + i;
-    setFocused((f) => (Math.floor(f / metrics.cols) === Math.floor(at / metrics.cols) ? f : at));
+    if (metrics && Math.floor(focused / metrics.cols) === Math.floor(at / metrics.cols)) return;
+    setFocusedId(tiles[at].id);
   };
   return (
     <div className="grid" data-section ref={ref} style={pad} onFocus={follow}>
