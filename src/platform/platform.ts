@@ -27,7 +27,8 @@ export interface Playback {
   /**
    * Plays stream on video from url, its streamUrl joined to the server, starting at its
    * positionMs; failed hears a failure the player cannot recover from. The returned function
-   * releases what loading took.
+   * releases what loading took. Called only once a snapshot has resolved, so an adapter may load
+   * its player there.
    */
   load(
     video: HTMLVideoElement,

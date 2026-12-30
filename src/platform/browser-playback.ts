@@ -2,13 +2,13 @@
 // server's streams on a <video>, HLS through hls.js over Media Source
 // Extensions where they exist, else the element's own player.
 import { levelIndex } from "@rabbit-ears/core/quality";
-import Hls from "hls.js";
+import type Hls from "hls.js";
 import { decoder, snapshot, type Env } from "./capabilities";
 import type { Playback } from "./platform";
 
 type NavConn = { type?: string; saveData?: boolean };
 
-export function browserEnv(base: string): Env {
+export function browserEnv(base: string, lib: typeof Hls): Env {
   const video = document.createElement("video");
   const MS = globalThis.MediaSource as typeof MediaSource | undefined;
   const caps = navigator.mediaCapabilities as MediaCapabilities | undefined;
@@ -16,7 +16,7 @@ export function browserEnv(base: string): Env {
     isTypeSupported: MS && ((m) => MS.isTypeSupported(m)),
     canPlayType: (m) => video.canPlayType(m),
     decodingInfo: caps && ((cfg) => caps.decodingInfo(cfg)),
-    hlsViaLibrary: Hls.isSupported(),
+    hlsViaLibrary: lib.isSupported(),
     screen: { width: screen.width, height: screen.height },
     pixelRatio: window.devicePixelRatio || 1,
     matches: (q) => window.matchMedia(q).matches,
@@ -36,32 +36,36 @@ export function browserEnv(base: string): Env {
 }
 
 export function browserPlayback(): Playback {
-  // Group A is probed once per launch.
+  // Group A and hls.js's light build are read once per launch.
   let probe: ReturnType<typeof decoder> | undefined;
+  let lib: typeof Hls | undefined;
   return {
-    snapshot: (base) => {
-      const env = browserEnv(base);
+    snapshot: async (base) => {
+      lib ??= (await import("hls.js/light")).default;
+      const env = browserEnv(base, lib);
       probe ??= decoder(env);
       return snapshot(env, probe);
     },
     load: (video, url, stream, failed) => {
       const start = stream.positionMs / 1000;
       const seek = () => (video.currentTime = start);
+      // Loaded by the snapshot, which every load follows.
+      const Lib = lib!;
       let hls: Hls | undefined;
-      if (stream.streamKind === "hls" && Hls.isSupported()) {
+      if (stream.streamKind === "hls" && Lib.isSupported()) {
         // The server runs one encoder per session and a request for another rung takes it over,
         // so there is no bandwidth probe on the lowest rung, and loading waits for the
         // negotiated rung to be chosen. The forward buffer is the server's goal by length alone.
         const goal = stream.bufferGoalSeconds;
-        const x = new Hls({
+        const x = new Lib({
           startPosition: start,
           autoStartLoad: false,
           testBandwidth: false,
           ...(goal ? { maxBufferLength: goal, maxBufferSize: 0 } : {}),
         });
         hls = x;
-        x.on(Hls.Events.ERROR, (_e, d) => d.fatal && failed(`hls: ${d.type} ${d.details}`));
-        x.on(Hls.Events.MANIFEST_PARSED, (_e, d) => {
+        x.on(Lib.Events.ERROR, (_e, d) => d.fatal && failed(`hls: ${d.type} ${d.details}`));
+        x.on(Lib.Events.MANIFEST_PARSED, (_e, d) => {
           const i = levelIndex(d.levels, stream);
           x.startLevel = i;
           if (!stream.auto && i >= 0) x.loadLevel = i;
