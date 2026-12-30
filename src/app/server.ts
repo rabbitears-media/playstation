@@ -5,9 +5,9 @@ import { API_BASE, createApi, ok, type Schemas } from "@rabbit-ears/core";
 import { PATIENCE } from "./mismatch";
 
 /** The port a server listens on for plain http unless told otherwise. */
-export const DEFAULT_PORT = 8477;
+const DEFAULT_PORT = 8477;
 
-export interface Address {
+interface Address {
   host: string;
   /** Absent for TLS's own. */
   port?: number;
@@ -42,7 +42,7 @@ export function candidates({ host, port }: Address): { base: string; encrypted: 
   ];
 }
 
-export class NoServer extends Error {}
+class NoServer extends Error {}
 
 /** The first candidate whose health check answers ok within PATIENCE; NoServer when none does. */
 export async function findServer(

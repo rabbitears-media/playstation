@@ -45,7 +45,7 @@ const ROW_LABELS: Record<Schemas["HomeRowKind"], string> = {
   new_videos: "New from your channels",
 };
 
-export const rowLabel = (kind: Schemas["HomeRowKind"]): string => ROW_LABELS[kind];
+const rowLabel = (kind: Schemas["HomeRowKind"]): string => ROW_LABELS[kind];
 
 export const rowName = (row: Row): string =>
   row.kind === "occasion" && row.occasion
@@ -53,7 +53,7 @@ export const rowName = (row: Row): string =>
     : rowLabel(row.kind);
 
 /** A season or an episode out of its show is named by its show. */
-export const entryTitle = (e: Entry): string =>
+const entryTitle = (e: Entry): string =>
   e.item
     ? ((e.item.kind === "episode" || e.item.kind === "season" ? e.item.showTitle : undefined) ??
       title(e.item))
@@ -135,7 +135,7 @@ const playableOf = (e: Entry): Playable | undefined => {
 };
 
 /** The entry as its tile; wide shows a movie's or show's backdrop, inProgress says what is left. */
-export function entryTile(e: Entry, o: { wide?: boolean; inProgress?: boolean } = {}): TileData {
+function entryTile(e: Entry, o: { wide?: boolean; inProgress?: boolean } = {}): TileData {
   const { item, video, station } = e;
   const where = containerOf(e);
   return {
@@ -170,7 +170,7 @@ export interface Hero {
   in?: Container;
 }
 
-export function heroOf(e: Entry): Hero | undefined {
+function heroOf(e: Entry): Hero | undefined {
   const id = e.item?.id ?? e.video?.id;
   if (!id) return undefined;
   const where = containerOf(e);
@@ -187,7 +187,7 @@ export function heroOf(e: Entry): Hero | undefined {
   };
 }
 
-export interface HomeSection {
+interface HomeSection {
   /** Unique among the rows. */
   key: string;
   kind: Schemas["HomeRowKind"];

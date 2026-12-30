@@ -10,7 +10,7 @@ import {
   signInProblem,
   type LinkState,
 } from "../../app/link";
-import { checked, usableSignIn } from "../../app/mismatch";
+import { checked, host, usableSignIn } from "../../app/mismatch";
 import type { Server } from "../../app/model";
 import { useAction } from "../input";
 import { Keyboard } from "../keyboard";
@@ -169,7 +169,7 @@ function PasswordView({ server, back }: { server: Server; back: () => void }) {
         <div className="password-form">
           <h1 className="page-title">{`Sign in to ${name}`}</h1>
           <p className="password-server">
-            Server <b>{server.base.replace(/^https?:\/\//, "")}</b>
+            Server <b>{host(server.base)}</b>
           </p>
           <span className="page-label">Email</span>
           <button

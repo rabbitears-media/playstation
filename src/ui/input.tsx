@@ -19,7 +19,7 @@ export function setPlayKey(el: Element | null, fn: (() => void) | undefined) {
 }
 
 /** Runs the Play key of the focused element or its nearest ancestor that has one; false when none does. */
-export function pressPlayKey(): boolean {
+function pressPlayKey(): boolean {
   for (let el = document.activeElement; el; el = el.parentElement) {
     const fn = playKeys.get(el);
     if (fn) {

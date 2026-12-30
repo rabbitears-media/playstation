@@ -53,7 +53,7 @@ export const host = (base: string) => base.replace(/^https?:\/\//, "");
 export const PATIENCE = 5_000;
 
 /** The server's refusal of this build as older than it supports. */
-export const clientTooOld = (e: unknown) =>
+const clientTooOld = (e: unknown) =>
   e instanceof ApiError && e.status === 426 && e.code === "client_too_old";
 
 /**

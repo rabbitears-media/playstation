@@ -23,7 +23,7 @@ export const keyAction = (key: string): Action | undefined => KEYS[key];
  * The W3C standard gamepad mapping's buttons: 0 bottom face (Cross), 1 right face (Circle),
  * 12 to 15 the D-pad.
  */
-export const BUTTONS: [index: number, action: Action][] = [
+const BUTTONS: [index: number, action: Action][] = [
   [12, "up"],
   [13, "down"],
   [14, "left"],

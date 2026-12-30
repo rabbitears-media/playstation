@@ -19,7 +19,7 @@ function audioChannels() {
   }
 }
 
-export function browserEnv(base: string, lib: typeof Hls, channels: number): Env {
+function browserEnv(base: string, lib: typeof Hls, channels: number): Env {
   const video = document.createElement("video");
   const MS = globalThis.MediaSource as typeof MediaSource | undefined;
   const caps = navigator.mediaCapabilities as MediaCapabilities | undefined;

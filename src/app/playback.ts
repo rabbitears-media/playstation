@@ -42,7 +42,7 @@ export async function editionFor(
 }
 
 /** SRT to WebVTT, since <track> reads only the latter. */
-export const srtToVtt = (srt: string) =>
+const srtToVtt = (srt: string) =>
   "WEBVTT\n\n" + srt.replace(/\r/g, "").replace(/(\d\d:\d\d:\d\d),(\d{3})/g, "$1.$2");
 
 export interface Start {

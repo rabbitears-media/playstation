@@ -7,11 +7,7 @@ import { upNext, type ViewerCtx } from "@rabbit-ears/core/data";
 export const COUNTDOWN_SECONDS = 10;
 
 /** The container a title plays in: a playlist with its play-order row, or a collection. */
-export interface Container {
-  playlistId?: string;
-  index?: number;
-  collectionId?: string;
-}
+export type Container = NonNullable<Parameters<typeof upNext>[2]>;
 
 export type Next = NonNullable<Awaited<ReturnType<typeof upNext>>>;
 

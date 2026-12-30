@@ -72,7 +72,7 @@ const CONTAINERS: Record<string, string> = {
   flac: "audio/flac",
   mp3: "audio/mpeg",
 };
-export const HLS_MIME = "application/vnd.apple.mpegurl";
+const HLS_MIME = "application/vnd.apple.mpegurl";
 
 /** Whether the device decodes mime: through MSE where it has it, else the media element. */
 const decodes = (env: Env, mime: string) =>
