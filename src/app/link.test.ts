@@ -1,5 +1,5 @@
 import { ApiError, createApi, API_BASE } from "@rabbit-ears/core";
-import { describe, expect, it } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { serverMismatch } from "./mismatch";
 import { linkAddress, linked, linkStatus, runLink, signInProblem, type LinkState } from "./link";
 import {
@@ -38,6 +38,7 @@ function link(server: FakeServer, polls = 10) {
       platform: "web",
       mismatch: (refusal) => serverMismatch(BASE, server.fetch, refusal),
       sleep: async (ms) => {
+        vi.setSystemTime(Date.now() + ms);
         slept += ms;
         if (slept > polls * ms) {
           stop();
@@ -53,6 +54,12 @@ function link(server: FakeServer, polls = 10) {
 }
 
 describe("runLink", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse(created.expiresAt) - 600_000);
+  });
+  afterEach(() => vi.useRealTimers());
+
   it("shows the code and its QR image, keeps waiting through a pending, an error and no answer, and signs in once approved", async () => {
     const server = new FakeServer()
       .on("POST /device-links", json(created, 201))
@@ -104,6 +111,15 @@ describe("runLink", () => {
         "expired",
       ]);
     }
+  });
+
+  it("ends expired once the code's time has passed, though the server never answers", async () => {
+    const server = new FakeServer()
+      .on("POST /device-links", json(created, 201))
+      .on(`GET /device-links/${LINK}`, new TypeError("Failed to fetch"));
+    const { states, slept } = await link(server, 1000);
+    expect(states.map((s) => s.kind)).toEqual(["starting", "waiting", "expired"]);
+    expect(slept).toBe(600_000);
   });
 
   it("keeps polling an unreachable server", async () => {

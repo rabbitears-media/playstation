@@ -89,7 +89,9 @@ export function runLink(o: LinkOptions): () => void {
         if (e instanceof ApiError && e.status === 404) return tell({ kind: "expired" });
         // A server that answered with what this build can't use ends it, saying what to update.
         if (e instanceof MismatchError) return tell({ kind: "failed", message: e.message });
-        // An unreachable server or a server error keeps waiting; the code may still be approved.
+        // An unreachable server or a server error keeps waiting, the code may still be approved,
+        // until the code's time is up.
+        if (Date.now() >= Date.parse(link.expiresAt)) return tell({ kind: "expired" });
         continue;
       }
       if (poll.status === "approved" && poll.signIn)
