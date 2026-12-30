@@ -1,4 +1,5 @@
 import { createApi, type Schemas } from "@rabbit-ears/core";
+import { replaceEqualDeep } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import {
   onward,
@@ -50,6 +51,9 @@ const episodes = [E1, E2, E3].map((id, n) =>
 );
 const items = new Map([item(MOVIE, "movie"), show, season, ...episodes].map((i) => [i.id, i]));
 
+/** The states the server was asked for, by path, in order. */
+const statesAsked: string[] = [];
+
 /**
  * A viewer whose server holds a movie and a show of one season of three episodes, the profile's
  * watch states, and the show's progress naming next.
@@ -96,7 +100,9 @@ function viewer(states: WatchState[], next?: string) {
   };
   const fetch = async (req: Request) => {
     const url = new URL(req.url);
-    const body = answer(url.pathname.replace("/api/v2", ""), url.searchParams);
+    const path = url.pathname.replace("/api/v2", "");
+    if (path.includes("/watch-state")) statesAsked.push(path);
+    const body = answer(path, url.searchParams);
     return new Response(JSON.stringify(body ?? { error: "not found" }), {
       status: body === undefined ? 404 : 200,
       headers: { "content-type": "application/json" },
@@ -276,5 +282,31 @@ describe("a page opened from Home's entry of a playlist or collection", () => {
       id: E2,
       from: "start",
     });
+  });
+});
+
+describe("a show's page", () => {
+  it("reads only the state of the episode its Play plays: the one its progress names", async () => {
+    statesAsked.length = 0;
+    const page = await readDetail(viewer([state(E1, 0, true), state(E2, 30_000)], E2), SHOW);
+    expect(statesAsked).toEqual([`/profiles/${P}/watch-state/${E2}`]);
+    expect(pagePlay(page!)?.intent).toEqual({ id: E2, from: "resume", edition: DEFAULT_EDITION });
+  });
+
+  it("reads only the first episode's state when its progress names none", async () => {
+    statesAsked.length = 0;
+    const page = await readDetail(viewer([state(E1, 0, true)]), SHOW);
+    expect(statesAsked).toEqual([`/profiles/${P}/watch-state/${E1}`]);
+    expect(pagePlay(page!)?.intent).toEqual({ id: E1, from: "start" });
+  });
+});
+
+describe("a page read again unchanged", () => {
+  it("is the same objects once shared, as a query keeps what did not change", async () => {
+    const ctx = viewer([state(E1, 0, true), state(E2, 30_000)], E2);
+    for (const read of [() => readDetail(ctx, SHOW), () => readSeason(ctx, SEASON)]) {
+      const first = await read();
+      expect(replaceEqualDeep(first, await read())).toBe(first);
+    }
   });
 });

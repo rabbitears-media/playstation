@@ -27,15 +27,17 @@ export type Page =
       item: Item;
       progress: Schemas["ShowProgress"];
       seasons: Item[];
-      episodes: Map<string, Item[]>;
-      states: Map<string, WatchState>;
+      /** Each season's episodes, by season. */
+      episodes: Record<string, Item[]>;
+      /** The state of the episode Play plays. */
+      state?: WatchState;
     };
 
 export interface SeasonPage {
   item: Item;
   show?: Item;
   episodes: Item[];
-  states: Map<string, WatchState>;
+  states: Record<string, WatchState>;
 }
 
 /** The page of a movie, episode or show; undefined for one the profile cannot see or of another kind. */
@@ -51,12 +53,24 @@ export async function readDetail(ctx: ViewerCtx, id: string): Promise<Page | und
     return { kind: "title", item, state, season, show };
   }
   if (item?.kind === "show") {
-    const [{ seasons, episodes }, progress, states] = await Promise.all([
+    const reading = oneShowProgress(ctx, id);
+    // Only Play's episode's state is read: the one the progress names, read alongside the seasons,
+    // else the first.
+    const [{ seasons, episodes }, progress, next] = await Promise.all([
       seasonsOf(ctx, id),
-      oneShowProgress(ctx, id),
-      watchStates(ctx, id),
+      reading,
+      reading.then((p) => (p.nextEpisodeId ? watchState(ctx, p.nextEpisodeId) : undefined)),
     ]);
-    return { kind: "show", item, progress, seasons, episodes, states };
+    const first = seasons.flatMap((s) => episodes.get(s.id) ?? [])[0];
+    const state = progress.nextEpisodeId ? next : first && (await watchState(ctx, first.id));
+    return {
+      kind: "show",
+      item,
+      progress,
+      seasons,
+      episodes: Object.fromEntries(episodes),
+      state,
+    };
   }
   return undefined;
 }
@@ -70,24 +84,24 @@ export async function readSeason(ctx: ViewerCtx, id: string): Promise<SeasonPage
     watchStates(ctx, id),
     item.parentId ? findItem(ctx, item.parentId) : undefined,
   ]);
-  return { item, show, episodes, states };
+  return { item, show, episodes, states: Object.fromEntries(states) };
 }
 
 /** What the page's Play/Resume plays, with the episode it plays for a show; none when nothing. */
 export function pagePlay(p: Page): { intent: PlayIntent; episode?: Item } | undefined {
   if (p.kind === "title") return { intent: resumeOrStart(p.item.id, p.state) };
-  const all = p.seasons.flatMap((s) => p.episodes.get(s.id) ?? []);
+  const all = p.seasons.flatMap((s) => p.episodes[s.id] ?? []);
   const id = p.progress.nextEpisodeId ?? all[0]?.id;
   if (!id) return undefined;
-  return { intent: resumeOrStart(id, p.states.get(id)), episode: all.find((e) => e.id === id) };
+  return { intent: resumeOrStart(id, p.state), episode: all.find((e) => e.id === id) };
 }
 
 /** What the season page's Play/Resume plays: core's playTarget among its episodes. */
 export function seasonPlay(p: SeasonPage): { intent: PlayIntent; episode: Item } | undefined {
-  const target = playTarget(p.episodes, p.states);
+  const target = playTarget(p.episodes, new Map(Object.entries(p.states)));
   return (
     target && {
-      intent: resumeOrStart(target.episode.id, p.states.get(target.episode.id)),
+      intent: resumeOrStart(target.episode.id, p.states[target.episode.id]),
       episode: target.episode,
     }
   );
@@ -118,7 +132,7 @@ export const pagePlayer = (intent: PlayIntent, params: Params) => {
 /** A show page's seasons as tiles, each opening its season's page. */
 export function seasonTiles(p: Extract<Page, { kind: "show" }>, params: Params): TileData[] {
   return p.seasons.map((s) => {
-    const eps = p.episodes.get(s.id) ?? [];
+    const eps = p.episodes[s.id] ?? [];
     return {
       id: s.id,
       title: seasonTitle(s),

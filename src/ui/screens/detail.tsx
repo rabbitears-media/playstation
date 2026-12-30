@@ -6,7 +6,7 @@ import { TRY_AGAIN } from "@rabbit-ears/core/copy";
 import { epCode, epTitle, inProgress, resumeFraction, title } from "@rabbit-ears/core/data";
 import { airDate, episodeSub, join, left, plural, runtime } from "@rabbit-ears/core/format";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import {
   onward,
   pagePlay,
@@ -112,7 +112,7 @@ function DetailPage({ page, params }: { page: Page; params: Params }) {
   const rating =
     item.metadata?.contentRating ||
     (page.kind === "title" ? page.show?.metadata?.contentRating : undefined);
-  const state = page.kind === "title" ? page.state : target && page.states.get(target.intent.id);
+  const { state } = page;
   const resumeMinutes = page.kind === "show" ? target?.episode?.metadata?.runtimeMinutes : minutes;
   const leftLine =
     resuming && state && resumeMinutes
@@ -186,7 +186,7 @@ export function Season({ params }: { params: Params }) {
 
 function SeasonView({ page, params }: { page: SeasonPage; params: Params }) {
   const play = usePlayIntent(params);
-  const target = seasonPlay(page);
+  const target = useMemo(() => seasonPlay(page), [page]);
   const ref = usePlayKey<HTMLDivElement>(target && (() => play(target.intent)));
   const { item, show, episodes } = page;
   const first = episodes[0];
@@ -230,7 +230,7 @@ function SeasonView({ page, params }: { page: SeasonPage; params: Params }) {
           <EpisodeRow
             key={e.id}
             episode={e}
-            state={page.states.get(e.id)}
+            state={page.states[e.id]}
             current={e.id === target?.episode.id}
             params={params}
           />
