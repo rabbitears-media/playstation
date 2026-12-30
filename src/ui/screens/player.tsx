@@ -11,7 +11,7 @@ import { epCode, epTitle, setAutoplay, title } from "@rabbit-ears/core/data";
 import { clock, join } from "@rabbit-ears/core/format";
 import { SKIP_LABEL, skipMode, type Segment } from "@rabbit-ears/core/segments";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { editionFor, play, startAt, type Playing } from "../../app/playback";
 import {
   COUNTDOWN_SECONDS,
@@ -53,7 +53,6 @@ function PlayerScreen({ params }: { params: Params }) {
   const root = useRef<HTMLDivElement>(null);
   const [started, setStarted] = useState(false);
   const [paused, setPaused] = useState(false);
-  const [pos, setPos] = useState({ ms: 0, durationMs: 0 });
   const [target, setTarget] = useState<number>();
   const [shown, setShown] = useState(true);
   const [error, setError] = useState<string>();
@@ -110,15 +109,8 @@ function PlayerScreen({ params }: { params: Params }) {
         fetch: model.fetch,
       });
     });
-    const paint = () =>
-      setPos({
-        ms: v.currentTime * 1000,
-        durationMs: Number.isFinite(v.duration) ? v.duration * 1000 : 0,
-      });
     const off = new AbortController();
     const listen = { signal: off.signal };
-    v.addEventListener("timeupdate", paint, listen);
-    v.addEventListener("durationchange", paint, listen);
     // A first frame shows the controls, paused when the device refused to start playing.
     v.addEventListener(
       "loadeddata",
@@ -176,7 +168,7 @@ function PlayerScreen({ params }: { params: Params }) {
 
   const skip = (seconds: number) => {
     const v = video.current!;
-    const end = pos.durationMs || Infinity;
+    const end = (Number.isFinite(v.duration) ? v.duration * 1000 : 0) || Infinity;
     const t = Math.max(0, Math.min(end, (target ?? v.currentTime * 1000) + seconds * 1000));
     setTarget(t);
     clearTimeout(settle.current);
@@ -237,7 +229,6 @@ function PlayerScreen({ params }: { params: Params }) {
   const i = item.data;
   const heading = i ? (i.kind === "episode" ? (i.showTitle ?? title(i)) : title(i)) : "";
   const line = i?.kind === "episode" ? join(epCode(i), epTitle(i)) : "";
-  const at = target ?? pos.ms;
   const controls = started && !error && !next && (shown || paused || target !== undefined);
 
   return (
@@ -257,14 +248,7 @@ function PlayerScreen({ params }: { params: Params }) {
           <span className="player-glyph" aria-label={paused ? "Paused" : "Playing"}>
             {paused ? "▶" : "❚❚"}
           </span>
-          <span className="player-time">{clock(at / 1000)}</span>
-          <div className="player-track">
-            <div
-              className="player-fill"
-              style={{ width: `${pos.durationMs ? (100 * at) / pos.durationMs : 0}%` }}
-            />
-          </div>
-          <span className="player-time">{`-${clock(Math.max(0, pos.durationMs - at) / 1000)}`}</span>
+          <Clock video={video} live={controls} target={target} />
         </div>
       </div>
       {skipShown ? (
@@ -307,6 +291,43 @@ function PlayerScreen({ params }: { params: Params }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The time played and left, and the bar, as the video's own events move them; target, a seek's
+ * destination, shows instead of the playhead. It follows the video only while live, so a hidden
+ * clock costs nothing, and paints the current time as it goes live.
+ */
+function Clock(p: { video: RefObject<HTMLVideoElement | null>; live: boolean; target?: number }) {
+  const [pos, setPos] = useState({ ms: 0, durationMs: 0 });
+  const { video, live } = p;
+  useEffect(() => {
+    const v = video.current;
+    if (!live || !v) return;
+    const paint = () =>
+      setPos({
+        ms: v.currentTime * 1000,
+        durationMs: Number.isFinite(v.duration) ? v.duration * 1000 : 0,
+      });
+    paint();
+    const off = new AbortController();
+    v.addEventListener("timeupdate", paint, { signal: off.signal });
+    v.addEventListener("durationchange", paint, { signal: off.signal });
+    return () => off.abort();
+  }, [video, live]);
+  const at = p.target ?? pos.ms;
+  return (
+    <>
+      <span className="player-time">{clock(at / 1000)}</span>
+      <div className="player-track">
+        <div
+          className="player-fill"
+          style={{ width: `${pos.durationMs ? (100 * at) / pos.durationMs : 0}%` }}
+        />
+      </div>
+      <span className="player-time">{`-${clock(Math.max(0, pos.durationMs - at) / 1000)}`}</span>
+    </>
   );
 }
 

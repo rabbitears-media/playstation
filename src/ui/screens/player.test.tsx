@@ -1,7 +1,7 @@
 import type { Schemas } from "@rabbit-ears/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import { useEffect } from "react";
+import { Profiler, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { account, ADULT, FakeServer, json, me, none, testModel } from "../../app/test-server";
 import type { Action, Input } from "../../platform/platform";
@@ -52,18 +52,21 @@ function show(server: FakeServer, params: Params, profile: Partial<Schemas["Acco
   model.platform.playback = { snapshot: async () => ({}) as never, load: () => () => {} };
   let listener: ((a: Action) => void) | undefined;
   const input: Input = { listen: (fn) => ((listener = fn), () => {}) };
+  const commits = { count: 0 };
   render(
     <ModelContext.Provider value={model}>
       <QueryClientProvider client={new QueryClient()}>
         <InputProvider input={input} back={() => {}}>
           <NavProvider>
-            <Pushed params={params} />
+            <Profiler id="player" onRender={() => commits.count++}>
+              <Pushed params={params} />
+            </Profiler>
           </NavProvider>
         </InputProvider>
       </QueryClientProvider>
     </ModelContext.Provider>,
   );
-  return { send: (a: Action) => act(() => listener!(a)) };
+  return { send: (a: Action) => act(() => listener!(a)), commits };
 }
 
 /** Plays the element to its end, as a browser does. */
@@ -335,5 +338,63 @@ describe("Skip Intro and Skip Credits", () => {
     const v = screen.getByTestId("player").querySelector("video")!;
     act(() => void v.dispatchEvent(new Event("ended")));
     expect(skipControl()).toBeNull();
+  });
+});
+
+describe("the clock", () => {
+  afterEach(() => vi.useRealTimers());
+
+  /** Playing with the controls up, the picture then still, as a remote left alone. */
+  async function watching() {
+    const server = new FakeServer()
+      .on("POST /playback/sessions", json(stream(S1), 201))
+      .on(`DELETE /playback/sessions/${S1}`, none());
+    const shown = show(server, { id: ITEM, from: "start" });
+    await started(server);
+    const v = screen.getByTestId("player").querySelector("video")!;
+    Object.defineProperty(v, "paused", { configurable: true, get: () => false });
+    const p = playhead(3600);
+    vi.useFakeTimers();
+    act(() => {
+      v.dispatchEvent(new Event("loadeddata"));
+      v.dispatchEvent(new Event("playing"));
+    });
+    const played = () => screen.getByTestId("player-controls").querySelectorAll(".player-time")[0];
+    return { ...shown, p, played, v };
+  }
+
+  it("keeps time while the controls show, the left side as the right", async () => {
+    const { p, played } = await watching();
+    p.to(65);
+    expect(played().textContent).toBe("1:05");
+    p.to(125);
+    expect(played().textContent).toBe("2:05");
+    const left = screen.getByTestId("player-controls").querySelectorAll(".player-time")[1];
+    expect(left.textContent).toBe("-57:55");
+  });
+
+  it("is silent while the controls are hidden, and paints the current time as they show", async () => {
+    const { p, played, send, commits } = await watching();
+    p.to(65);
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(screen.getByTestId("player-controls").className).toContain("faded");
+    const before = commits.count;
+    p.to(66);
+    p.to(67);
+    expect(commits.count).toBe(before);
+    expect(played().textContent).toBe("1:05");
+    send("playPause");
+    expect(screen.getByTestId("player-controls").className).not.toContain("faded");
+    expect(played().textContent).toBe("1:07");
+    p.to(68);
+    expect(played().textContent).toBe("1:08");
+  });
+
+  it("skips from the element's own time and length", async () => {
+    const { p, send } = await watching();
+    p.to(100);
+    send("right");
+    act(() => void vi.advanceTimersByTime(700));
+    expect(p.at()).toBe(110);
   });
 });
