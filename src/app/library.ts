@@ -59,9 +59,22 @@ export const readStates = async (ctx: ViewerCtx) => Object.fromEntries(await wat
 /** The profile's progress through every show it sees. */
 export const readProgress = async (ctx: ViewerCtx) => Object.fromEntries(await showProgress(ctx));
 
-/** The tab's titles as tiles, marked: a show by its progress, a movie by its state. */
-export function libraryTiles(titles: Item[], { progress, states }: Marks): TileData[] {
+/** A title's step and fraction: a show's by its progress, anything else's by its state. */
+export function markerFor({ progress, states }: Marks) {
   const ws = states && new Map(Object.entries(states));
+  return (i: Item): Pick<TileData, "step" | "fraction"> => ({
+    step:
+      i.kind === "show"
+        ? showStep(progress?.[i.id])
+        : stateStep(states?.[i.id], (i.metadata?.runtimeMinutes ?? 0) * 60_000),
+    fraction: ws && playFraction(i, ws),
+  });
+}
+
+/** The tab's titles as tiles, marked: a show by its progress, a movie by its state. */
+export function libraryTiles(titles: Item[], marks: Marks): TileData[] {
+  const marked = markerFor(marks);
+  const { progress } = marks;
   return titles.map((i) => {
     const tv = i.kind === "show";
     return {
@@ -69,10 +82,7 @@ export function libraryTiles(titles: Item[], { progress, states }: Marks): TileD
       title: title(i),
       line: tv ? showSub(i, progress?.[i.id]?.seasons) : movieSub(i),
       art: i.posterUrl,
-      step: tv
-        ? showStep(progress?.[i.id])
-        : stateStep(states?.[i.id], (i.metadata?.runtimeMinutes ?? 0) * 60_000),
-      fraction: ws && playFraction(i, ws),
+      ...marked(i),
       open: pageOf(i),
       play: { id: i.id, kind: i.kind },
     };

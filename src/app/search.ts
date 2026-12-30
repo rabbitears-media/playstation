@@ -2,10 +2,9 @@
 // TV (episodes, then shows), each marked by the profile's watching. Whatever plays from Search
 // plays alone, and so does Play on a page opened from it.
 import { ok, type Schemas } from "@rabbit-ears/core";
-import { playFraction, title, type ViewerCtx } from "@rabbit-ears/core/data";
+import { title, type ViewerCtx } from "@rabbit-ears/core/data";
 import { episodeSubOut, movieSub, showSub } from "@rabbit-ears/core/format";
-import { pageOf, readProgress, readStates, type Marks, type TileData } from "./library";
-import { showStep, stateStep } from "./watch-mark";
+import { markerFor, pageOf, readProgress, readStates, type Marks, type TileData } from "./library";
 
 type Item = Schemas["Item"];
 
@@ -25,8 +24,9 @@ const hitPage = (i: Item) => {
   return page && { ...page, params: { ...page.params, alone: "1" } };
 };
 
-export function searchSections(r: Schemas["SearchResult"], { progress, states }: Marks) {
-  const ws = states && new Map(Object.entries(states));
+export function searchSections(r: Schemas["SearchResult"], marks: Marks) {
+  const { progress } = marks;
+  const marked = markerFor(marks);
   const tile = (i: Item): TileData => ({
     id: i.id,
     title: title(i),
@@ -37,11 +37,7 @@ export function searchSections(r: Schemas["SearchResult"], { progress, states }:
           ? showSub(i, progress?.[i.id]?.seasons)
           : movieSub(i),
     art: i.posterUrl,
-    step:
-      i.kind === "show"
-        ? showStep(progress?.[i.id])
-        : stateStep(states?.[i.id], (i.metadata?.runtimeMinutes ?? 0) * 60_000),
-    fraction: ws && playFraction(i, ws),
+    ...marked(i),
     open: hitPage(i),
     play: { id: i.id, kind: i.kind },
     alone: true,

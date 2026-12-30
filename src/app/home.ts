@@ -45,12 +45,10 @@ const ROW_LABELS: Record<Schemas["HomeRowKind"], string> = {
   new_videos: "New from your channels",
 };
 
-const rowLabel = (kind: Schemas["HomeRowKind"]): string => ROW_LABELS[kind];
-
-export const rowName = (row: Row): string =>
+const rowName = (row: Row): string =>
   row.kind === "occasion" && row.occasion
     ? row.occasion.headline || row.occasion.name
-    : rowLabel(row.kind);
+    : ROW_LABELS[row.kind];
 
 /** A season or an episode out of its show is named by its show. */
 const entryTitle = (e: Entry): string =>

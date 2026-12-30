@@ -12,7 +12,6 @@ import {
   useRef,
   useState,
   type FocusEvent,
-  type ReactNode,
   type RefObject,
 } from "react";
 import { readProgress, readStates, type TileData } from "../app/library";
@@ -62,7 +61,7 @@ export function revokeRemovedArt(qc: QueryClient) {
  * as the page and the server have different origins. An address names one image forever, so its
  * query is static: never refetched, which would leave a second object URL.
  */
-export function useArt(path: string | undefined): string | undefined {
+function useArt(path: string | undefined): string | undefined {
   const model = useModel();
   const base = useModelSelector((s) => s.server?.base);
   const token = useModelSelector((s) => s.token);
@@ -215,21 +214,18 @@ export const TileRow = memo(function TileRow(p: {
   title: string;
   tiles: TileData[];
   wide?: boolean;
-  testid?: string;
-  children?: ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
   const near = useNear(ref);
   return (
     <RowNear.Provider value={near}>
-      <section ref={ref} className="tile-row" data-testid={p.testid} aria-label={p.title}>
+      <section ref={ref} className="tile-row" aria-label={p.title}>
         <h2 className="row-title">{p.title}</h2>
         <div className="strip" data-section data-scroll>
           {p.tiles.map((t, i) => (
             // By position, so a tile another title replaces keeps its element and focus.
             <Tile key={i} tile={t} wide={p.wide} />
           ))}
-          {p.children}
         </div>
       </section>
     </RowNear.Provider>
