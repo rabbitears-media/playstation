@@ -87,7 +87,7 @@ export function seasonPlay(p: SeasonPage): { intent: PlayIntent; episode: Item }
   const target = playTarget(p.episodes, p.states);
   return (
     target && {
-      intent: { id: target.episode.id, from: target.resume ? "resume" : "start" },
+      intent: resumeOrStart(target.episode.id, p.states.get(target.episode.id)),
       episode: target.episode,
     }
   );

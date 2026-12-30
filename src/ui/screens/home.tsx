@@ -57,7 +57,8 @@ export function Home(_: { params: Params }) {
 function Hero({ hero }: { hero: HeroData }) {
   const nav = useNav();
   const player = usePlayer();
-  const resume = () => player.now(playerParams({ id: hero.id, from: "resume", in: hero.in }));
+  const resume = () =>
+    player.now(playerParams({ id: hero.id, from: "resume", edition: hero.edition, in: hero.in }));
   const ref = usePlayKey<HTMLElement>(resume);
   const { open } = hero;
   return (

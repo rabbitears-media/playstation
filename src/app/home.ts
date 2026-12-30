@@ -23,7 +23,7 @@ import {
 import { placeIn } from "@rabbit-ears/core/progress";
 import { titleStep } from "@rabbit-ears/core/watched";
 import { pageOf, type TileData } from "./library";
-import { containerParams, type Container, type Playable } from "./play-key";
+import { containerParams, editionOf, type Container, type Playable } from "./play-key";
 import { showStep, stateStep } from "./watch-mark";
 
 type Row = Schemas["HomeRow"];
@@ -164,6 +164,8 @@ export interface Hero {
   art?: string;
   fraction?: number;
   open?: TileData["open"];
+  /** The edition its resume position belongs to, from the entry's watch state. */
+  edition?: string;
   /** The playlist row or collection its Resume plays it in. */
   in?: Container;
 }
@@ -180,6 +182,7 @@ export function heroOf(e: Entry): Hero | undefined {
     art: e.item ? artKey(e.item, true) : e.video?.posterUrl,
     fraction: fractionOf(e),
     open: pageIn(e),
+    edition: editionOf(e.watchState),
     in: containerIn(e),
   };
 }

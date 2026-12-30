@@ -5,7 +5,9 @@
 //   video's page; its Play passes alone and the container on to the player.
 // - season {id, alone?}: a season's page, its episodes listed.
 // - player {id, from?, alone?, playlist?, n?, collection?, edition?}: plays item id,
-//   in edition when given, else the edition its resume position belongs to.
+//   in edition when given, else the edition its resume position belongs to, which the
+//   player asks the server for. edition "default" says the resume position is in the
+//   default edition; a caller that has read the watch state passes it.
 //   from "resume" starts at the profile's resume position, else from the
 //   start; alone "1" (from Search) plays only that item, with no Up next of
 //   any kind. playlist with n, its play-order row, or collection plays the

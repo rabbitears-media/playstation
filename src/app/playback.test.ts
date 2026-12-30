@@ -9,6 +9,7 @@ import {
   startAt,
   type PlayOptions,
 } from "./playback";
+import { DEFAULT_EDITION } from "./play-key";
 import { ADULT, BASE, FakeServer, failure, json, none, testModel } from "./test-server";
 
 const ITEM = "c0000000-0000-4000-8000-000000000001";
@@ -474,6 +475,12 @@ describe("editionFor", () => {
     expect(await editionFor(viewer(server), ITEM, "resume", ED)).toBe(ED);
     expect(await editionFor(viewer(server), ITEM, "start", undefined)).toBeUndefined();
     expect(await editionFor(viewer(server), ITEM, "start", ED)).toBe(ED);
+    expect(server.sent).toEqual([]);
+  });
+
+  it("takes the default edition a route names without asking", async () => {
+    const server = new FakeServer().on(STATE, state);
+    expect(await editionFor(viewer(server), ITEM, "resume", DEFAULT_EDITION)).toBeUndefined();
     expect(server.sent).toEqual([]);
   });
 

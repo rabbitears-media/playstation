@@ -118,10 +118,21 @@ describe("homeSections", () => {
       title: "Severance",
       line: "S2 E3 · Who Is Alive? · 30m left",
       fraction: 0.4,
+      edition: "default",
       open: { name: "detail", params: { id: EPISODE.id } },
     });
     expect(cw.tiles.map((t) => t.id)).toEqual([MOVIE.id, VIDEO.id]);
     expect(cw.wide).toBe(true);
+  });
+
+  it("carries the edition its watch state names, and none without a state", () => {
+    const ED = "e1000000-0000-4000-8000-000000000002";
+    const hero = (watchState?: Schemas["WatchState"]) =>
+      homeSections({
+        rows: [{ kind: "continue_watching", entries: [{ item: EPISODE, watchState }] }],
+      })[0].hero;
+    expect(hero({ ...state(EPISODE.id, 60_000, 5), editionId: ED })?.edition).toBe(ED);
+    expect(hero()?.edition).toBeUndefined();
   });
 
   it("draws the rest in progress wide with what is left, a movie by its backdrop", () => {

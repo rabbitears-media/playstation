@@ -1,6 +1,6 @@
 import { createApi, type Schemas } from "@rabbit-ears/core";
 import { describe, expect, it } from "vitest";
-import { playRoute } from "./play-key";
+import { DEFAULT_EDITION, playRoute } from "./play-key";
 import { search } from "./search";
 
 const P = "00000000-0000-4000-8000-0000000000aa";
@@ -107,6 +107,11 @@ describe("search", () => {
   it("plays a hit alone, resuming it where it has progress", async () => {
     const { ctx } = viewer();
     const [, tv] = await search(ctx, "a");
-    expect(await playRoute(ctx, tv.tiles[0])).toEqual({ id: EPISODE, from: "resume", alone: "1" });
+    expect(await playRoute(ctx, tv.tiles[0])).toEqual({
+      id: EPISODE,
+      from: "resume",
+      edition: DEFAULT_EDITION,
+      alone: "1",
+    });
   });
 });

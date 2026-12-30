@@ -17,9 +17,14 @@ import {
 /** The playlist, with its play-order row, or collection a title plays in, moving its progress. */
 export type Container = { playlist: string; n: number } | { collection: string };
 
+/** The player route's edition for a resume position in the default edition, which has no id. */
+export const DEFAULT_EDITION = "default";
+
 export interface PlayIntent {
   id: string;
   from: "resume" | "start";
+  /** The edition the resume position belongs to, as read with the watch state; absent when unread. */
+  edition?: string;
   in?: Container;
 }
 
@@ -31,10 +36,11 @@ export interface Playable {
   in?: Container;
 }
 
-export const resumeOrStart = (id: string, w: WatchState | undefined): PlayIntent => ({
-  id,
-  from: inProgress(w) ? "resume" : "start",
-});
+/** The edition a watch state's position belongs to; undefined when there is no state to read. */
+export const editionOf = (w: WatchState | undefined) => w && (w.editionId ?? DEFAULT_EDITION);
+
+export const resumeOrStart = (id: string, w: WatchState | undefined): PlayIntent =>
+  inProgress(w) ? { id, from: "resume", edition: editionOf(w) } : { id, from: "start" };
 
 /** A container as route params, the player's and a page's alike. */
 export const containerParams = (c: Container | undefined): Record<string, string> =>
@@ -52,10 +58,12 @@ export const containerFrom = (params: Record<string, string>): Container | undef
       : undefined;
 
 /** The player route's params; alone, as from Search, lets nothing follow it, its container either. */
-export const playerParams = (p: PlayIntent, alone = false): Record<string, string> =>
-  alone
-    ? { id: p.id, from: p.from, alone: "1" }
-    : { id: p.id, from: p.from, ...containerParams(p.in) };
+export const playerParams = (p: PlayIntent, alone = false): Record<string, string> => ({
+  id: p.id,
+  from: p.from,
+  ...(p.edition ? { edition: p.edition } : {}),
+  ...(alone ? { alone: "1" } : containerParams(p.in)),
+});
 
 /** undefined when there is nothing to play, as a show without episodes. */
 export async function playFor(ctx: ViewerCtx, i: Playable): Promise<PlayIntent | undefined> {
@@ -71,7 +79,7 @@ export async function playFor(ctx: ViewerCtx, i: Playable): Promise<PlayIntent |
     case "season": {
       const [eps, ws] = await Promise.all([episodesOf(ctx, i.id), watchStates(ctx, i.id)]);
       const target = playTarget(eps, ws);
-      return target && { id: target.episode.id, from: target.resume ? "resume" : "start" };
+      return target && resumeOrStart(target.episode.id, ws.get(target.episode.id));
     }
     case "movie":
     case "episode":

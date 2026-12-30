@@ -1,6 +1,6 @@
 import { createApi, type Schemas } from "@rabbit-ears/core";
 import { describe, expect, it } from "vitest";
-import { playerParams, playFor } from "./play-key";
+import { DEFAULT_EDITION, playerParams, playFor } from "./play-key";
 
 const P = "00000000-0000-4000-8000-0000000000aa";
 const AT = "2026-12-24T00:00:00Z";
@@ -30,10 +30,17 @@ function viewer(routes: Record<string, Answer>) {
   };
 }
 
-const state = (itemId: string, positionMs: number, watched = false, lastPlayedAt = AT) =>
+const state = (
+  itemId: string,
+  positionMs: number,
+  watched = false,
+  lastPlayedAt = AT,
+  editionId?: string,
+) =>
   ({
     itemId,
     positionMs,
+    editionId,
     watched,
     playCount: watched ? 1 : 0,
     changedAt: AT,
@@ -62,7 +69,11 @@ const E3 = "00000000-0000-4000-8000-000000000013";
 describe("playFor", () => {
   it("resumes a movie partly watched", async () => {
     const { ctx } = viewer({ [`GET /profiles/${P}/watch-state/${MOVIE}`]: state(MOVIE, 60_000) });
-    expect(await playFor(ctx, { id: MOVIE, kind: "movie" })).toEqual({ id: MOVIE, from: "resume" });
+    expect(await playFor(ctx, { id: MOVIE, kind: "movie" })).toEqual({
+      id: MOVIE,
+      from: "resume",
+      edition: DEFAULT_EDITION,
+    });
   });
 
   it("starts a movie with no watch state, or watched with no position", async () => {
@@ -74,9 +85,24 @@ describe("playFor", () => {
     expect(await playFor(ctx, { id: MOVIE, kind: "movie" })).toEqual({ id: MOVIE, from: "start" });
   });
 
+  it("resumes in the edition the watch state names, with no second read", async () => {
+    const ED = "e1000000-0000-4000-8000-000000000002";
+    const { ctx, asked } = viewer({
+      [`GET /profiles/${P}/watch-state/${MOVIE}`]: state(MOVIE, 60_000, false, AT, ED),
+    });
+    const intent = await playFor(ctx, { id: MOVIE, kind: "movie" });
+    expect(intent).toEqual({ id: MOVIE, from: "resume", edition: ED });
+    expect(playerParams(intent!)).toEqual({ id: MOVIE, from: "resume", edition: ED });
+    expect(asked).toHaveLength(1);
+  });
+
   it("resumes an episode partly watched", async () => {
     const { ctx } = viewer({ [`GET /profiles/${P}/watch-state/${E2}`]: state(E2, 5_000) });
-    expect(await playFor(ctx, { id: E2, kind: "episode" })).toEqual({ id: E2, from: "resume" });
+    expect(await playFor(ctx, { id: E2, kind: "episode" })).toEqual({
+      id: E2,
+      from: "resume",
+      edition: DEFAULT_EDITION,
+    });
   });
 
   it("plays a show's next episode as its progress names it, resuming it when started", async () => {
@@ -85,7 +111,11 @@ describe("playFor", () => {
       [`GET /profiles/${P}/show-progress/${SHOW}`]: { ...progress, nextEpisodeId: E2 },
       [`GET /profiles/${P}/watch-state/${E2}`]: state(E2, 90_000),
     });
-    expect(await playFor(ctx, { id: SHOW, kind: "show" })).toEqual({ id: E2, from: "resume" });
+    expect(await playFor(ctx, { id: SHOW, kind: "show" })).toEqual({
+      id: E2,
+      from: "resume",
+      edition: DEFAULT_EDITION,
+    });
     expect(asked).not.toContainEqual(expect.stringContaining("/items"));
 
     const fresh = viewer({
@@ -140,7 +170,11 @@ describe("playFor", () => {
       "GET /items": { items: eps },
       [`GET /profiles/${P}/watch-state`]: { items: [state(E1, 0, true), state(E2, 30_000)] },
     });
-    expect(await playFor(ctx, { id: SEASON, kind: "season" })).toEqual({ id: E2, from: "resume" });
+    expect(await playFor(ctx, { id: SEASON, kind: "season" })).toEqual({
+      id: E2,
+      from: "resume",
+      edition: DEFAULT_EDITION,
+    });
   });
 
   it("plays nothing of a kind Play does not take", async () => {
@@ -152,8 +186,19 @@ describe("a title in a playlist or collection", () => {
   it("plays there, resuming it when started", async () => {
     const { ctx } = viewer({ [`GET /profiles/${P}/watch-state/${MOVIE}`]: state(MOVIE, 60_000) });
     const intent = await playFor(ctx, { id: MOVIE, kind: "movie", in: { playlist: SHOW, n: 4 } });
-    expect(intent).toEqual({ id: MOVIE, from: "resume", in: { playlist: SHOW, n: 4 } });
-    expect(playerParams(intent!)).toEqual({ id: MOVIE, from: "resume", playlist: SHOW, n: "4" });
+    expect(intent).toEqual({
+      id: MOVIE,
+      from: "resume",
+      edition: DEFAULT_EDITION,
+      in: { playlist: SHOW, n: 4 },
+    });
+    expect(playerParams(intent!)).toEqual({
+      id: MOVIE,
+      from: "resume",
+      edition: DEFAULT_EDITION,
+      playlist: SHOW,
+      n: "4",
+    });
   });
 
   it("names the collection to the player", async () => {
@@ -179,5 +224,11 @@ describe("playerParams", () => {
       alone: "1",
     });
     expect(playerParams({ id: MOVIE, from: "start" })).toEqual({ id: MOVIE, from: "start" });
+  });
+
+  it("carries the edition, alone or not", () => {
+    const resume = { id: MOVIE, from: "resume", edition: DEFAULT_EDITION } as const;
+    expect(playerParams(resume)).toEqual({ ...resume });
+    expect(playerParams(resume, true)).toEqual({ ...resume, alone: "1" });
   });
 });

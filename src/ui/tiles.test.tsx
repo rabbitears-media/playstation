@@ -91,7 +91,7 @@ describe("usePlayer", () => {
     await settle();
     release();
     await settle();
-    expect(stack()).toBe(`player {"id":"${MOVIE}","from":"resume"}`);
+    expect(stack()).toBe(`player {"id":"${MOVIE}","from":"resume","edition":"default"}`);
     expect(server.keys()).toEqual([`GET /profiles/${ADULT}/watch-state/${MOVIE}`]);
   });
 

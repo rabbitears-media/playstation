@@ -9,7 +9,7 @@ import {
   seasonPlay,
   seasonTiles,
 } from "./detail";
-import { playFor, type PlayIntent } from "./play-key";
+import { DEFAULT_EDITION, playFor, type PlayIntent } from "./play-key";
 import { search } from "./search";
 
 const P = "00000000-0000-4000-8000-0000000000aa";
@@ -130,7 +130,7 @@ const cases: {
     kind: "movie",
     id: MOVIE,
     states: [state(MOVIE, 60_000)],
-    plays: { id: MOVIE, from: "resume" },
+    plays: { id: MOVIE, from: "resume", edition: DEFAULT_EDITION },
   },
   {
     name: "a movie not started starts",
@@ -144,7 +144,7 @@ const cases: {
     kind: "episode",
     id: E2,
     states: [state(E2, 5_000)],
-    plays: { id: E2, from: "resume" },
+    plays: { id: E2, from: "resume", edition: DEFAULT_EDITION },
   },
   {
     name: "an episode watched starts again",
@@ -159,7 +159,7 @@ const cases: {
     id: SHOW,
     states: [state(E1, 0, true), state(E2, 30_000)],
     next: E2,
-    plays: { id: E2, from: "resume" },
+    plays: { id: E2, from: "resume", edition: DEFAULT_EDITION },
   },
   {
     name: "a show starts the episode its progress names",
@@ -188,7 +188,7 @@ const cases: {
     kind: "season",
     id: SEASON,
     states: [state(E1, 0, true), state(E3, 20_000)],
-    plays: { id: E3, from: "resume" },
+    plays: { id: E3, from: "resume", edition: DEFAULT_EDITION },
   },
 ];
 
@@ -249,6 +249,7 @@ describe("a page opened from Home's entry of a playlist or collection", () => {
     expect(pagePlayer(pagePlay(page!)!.intent, params)).toEqual({
       id: MOVIE,
       from: "resume",
+      edition: DEFAULT_EDITION,
       playlist: PLAYLIST,
       n: "3",
     });

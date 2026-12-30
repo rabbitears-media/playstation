@@ -11,6 +11,7 @@ import { watchState, type ViewerCtx } from "@rabbit-ears/core/data";
 import { language } from "@rabbit-ears/core/format";
 import { Skips, skipTo, type Segment, type SkipMode } from "@rabbit-ears/core/segments";
 import type { Lifecycle, Playback } from "../platform/platform";
+import { DEFAULT_EDITION } from "./play-key";
 
 type Stream = Schemas["PlaybackStream"];
 type Update = Schemas["PlaybackUpdate"];
@@ -25,8 +26,9 @@ const whole = (ms: number) => Math.max(0, Math.round(ms));
 export const startAt = (from: string | undefined) => (from === "resume" ? undefined : 0);
 
 /**
- * The edition a play asks for: edition when given, else, resuming, the one the profile's resume
- * position belongs to, since the server resumes only in that edition; undefined plays the default.
+ * The edition a play asks for: edition when given (DEFAULT_EDITION names the default's), else,
+ * resuming, the one the profile's resume position belongs to, since the server resumes only in
+ * that edition, asked of the server only here; undefined plays the default.
  */
 export async function editionFor(
   ctx: ViewerCtx,
@@ -34,6 +36,7 @@ export async function editionFor(
   from: string | undefined,
   edition: string | undefined,
 ): Promise<string | undefined> {
+  if (edition === DEFAULT_EDITION) return undefined;
   if (edition || from !== "resume") return edition;
   return (await watchState(ctx, itemId).catch(() => undefined))?.editionId;
 }

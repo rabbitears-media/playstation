@@ -151,6 +151,17 @@ describe("Player", () => {
     expect(start.body).not.toHaveProperty("positionMs");
   });
 
+  it("asks the server for no edition when the route names the default's", async () => {
+    const server = new FakeServer()
+      .on("POST /playback/sessions", json(stream(S1), 201))
+      .on(`GET /profiles/${ADULT}/watch-state/${ITEM}`, new TypeError("must not be read"));
+    show(server, { id: ITEM, from: "resume", edition: "default" });
+    await started(server);
+    expect(server.keys().some((k) => k.includes("/watch-state/"))).toBe(false);
+    const start = server.sent.find((s) => s.key === "POST /playback/sessions")!;
+    expect(start.body).not.toHaveProperty("editionId");
+  });
+
   it("asks for no Up next after a title played alone, and leaves at its end", async () => {
     const server = new FakeServer()
       .on("POST /playback/sessions", json(stream(S1), 201))
