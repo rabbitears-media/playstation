@@ -48,6 +48,27 @@ const tilesOf = (n: number) =>
   }));
 
 describe("browse tiles", () => {
+  it("keep a row's focused tile where another title replaces it", () => {
+    const model = testModel(new FakeServer(), "token");
+    model.chooseProfile(ADULT);
+    const view = (tiles: ReturnType<typeof tilesOf>) => (
+      <ModelContext.Provider value={model}>
+        <QueryClientProvider client={new QueryClient()}>
+          <NavProvider>
+            <TileRow title="row" tiles={tiles} />
+          </NavProvider>
+        </QueryClientProvider>
+      </ModelContext.Provider>
+    );
+    const { rerender } = render(view(tilesOf(3)));
+    const tile = document.querySelectorAll<HTMLElement>(".tile")[1];
+    act(() => tile.focus());
+    rerender(view(tilesOf(3).map((t, i) => (i === 1 ? { ...t, id: "next", title: "next" } : t))));
+    expect(document.querySelectorAll(".tile")[1]).toBe(tile);
+    expect(document.activeElement).toBe(tile);
+    expect(tile.dataset.testid).toBe("tile-next");
+  });
+
   it("do not render again when screens are pushed or held", () => {
     let nav!: ReturnType<typeof useNav>;
     const Spy = () => {

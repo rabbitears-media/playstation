@@ -111,6 +111,14 @@ describe("homeSections", () => {
     ]);
   });
 
+  it("keys a row by its kind and occasion, whatever rows come before it", () => {
+    const without = homeSections({ rows: home.rows.slice(1) });
+    const keyOf = (all: typeof sections, kind: string) => all.find((s) => s.kind === kind)?.key;
+    expect(keyOf(without, "next_up")).toBe(keyOf(sections, "next_up"));
+    expect(keyOf(without, "occasion")).toBe(keyOf(sections, "occasion"));
+    expect(new Set(sections.map((s) => s.key)).size).toBe(sections.length);
+  });
+
   it("makes Continue watching's first title the hero, saying what is left of it", () => {
     const [cw] = sections;
     expect(cw.hero).toMatchObject({

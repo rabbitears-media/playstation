@@ -225,8 +225,9 @@ export const TileRow = memo(function TileRow(p: {
       <section ref={ref} className="tile-row" data-testid={p.testid} aria-label={p.title}>
         <h2 className="row-title">{p.title}</h2>
         <div className="strip" data-section data-scroll>
-          {p.tiles.map((t) => (
-            <Tile key={t.id} tile={t} wide={p.wide} />
+          {p.tiles.map((t, i) => (
+            // By position, so a tile another title replaces keeps its element and focus.
+            <Tile key={i} tile={t} wide={p.wide} />
           ))}
           {p.children}
         </div>

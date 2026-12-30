@@ -203,10 +203,10 @@ interface HomeSection {
  * left out.
  */
 export function homeSections(home: Schemas["Home"]): HomeSection[] {
-  return home.rows.flatMap((row, i): HomeSection[] => {
+  return home.rows.flatMap((row): HomeSection[] => {
     // A kind a newer server adds is left out.
     if (!Object.hasOwn(ROW_LABELS, row.kind)) return [];
-    const key = `${row.kind}-${row.occasion?.id ?? i}`;
+    const key = `${row.kind}-${row.occasion?.id ?? ""}`;
     // An entry of a kind a newer server adds is left out.
     const entries = row.entries.filter((e) => e.item ?? e.video ?? e.station);
     if (row.kind === "continue_watching") {
