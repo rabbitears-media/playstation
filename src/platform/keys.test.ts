@@ -15,7 +15,6 @@ describe("keyAction", () => {
     ["MediaPlayPause", "playPause"],
     ["MediaPlay", "playPause"],
     ["MediaPause", "playPause"],
-    ["ContextMenu", "menu"],
   ])("maps %s to %s", (key, action) => {
     expect(keyAction(key)).toBe(action);
   });
@@ -23,13 +22,13 @@ describe("keyAction", () => {
   it("maps a key it does not know to nothing", () => {
     expect(keyAction("a")).toBeUndefined();
     expect(keyAction("Tab")).toBeUndefined();
+    expect(keyAction("ContextMenu")).toBeUndefined();
   });
 });
 
 // The W3C standard gamepad mapping's indexes.
 const SELECT = 0;
 const BACK = 1;
-const MENU = 9;
 const UP = 12;
 const DOWN = 13;
 const LEFT = 14;
@@ -50,7 +49,6 @@ describe("gamepadReader", () => {
     [RIGHT, "right"],
     [SELECT, "select"],
     [BACK, "back"],
-    [MENU, "menu"],
   ])("reads button %i as %s, once as it goes down", (button, action) => {
     const read = gamepadReader();
     expect(read(down(), t0)).toEqual([]);
@@ -81,7 +79,7 @@ describe("gamepadReader", () => {
     expect(read(down(UP), t1 + 1 + FIRST_REPEAT_MS)).toEqual(["up"]);
   });
 
-  it.each([SELECT, BACK, MENU])("never repeats button %i while held", (button) => {
+  it.each([SELECT, BACK])("never repeats button %i while held", (button) => {
     const read = gamepadReader();
     expect(read(down(button), t0)).toHaveLength(1);
     for (const t of [FIRST_REPEAT_MS, FIRST_REPEAT_MS + REPEAT_MS, 10_000])

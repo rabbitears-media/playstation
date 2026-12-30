@@ -4,7 +4,7 @@
 import type { Schemas } from "@rabbit-ears/core";
 
 /** What a controller or remote asks for, whatever button sent it. */
-export type Action = "up" | "down" | "left" | "right" | "select" | "back" | "playPause" | "menu";
+export type Action = "up" | "down" | "left" | "right" | "select" | "back" | "playPause";
 
 export interface Input {
   /** Calls fn for every action until the returned function is called. */

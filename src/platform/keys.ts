@@ -14,7 +14,6 @@ const KEYS: Record<string, Action> = {
   MediaPlayPause: "playPause",
   MediaPlay: "playPause",
   MediaPause: "playPause",
-  ContextMenu: "menu",
 };
 
 /** The action a KeyboardEvent.key names, if any. */
@@ -22,7 +21,7 @@ export const keyAction = (key: string): Action | undefined => KEYS[key];
 
 /**
  * The W3C standard gamepad mapping's buttons: 0 bottom face (Cross), 1 right face (Circle),
- * 9 the right center button (Options), 12 to 15 the D-pad.
+ * 12 to 15 the D-pad.
  */
 export const BUTTONS: [index: number, action: Action][] = [
   [12, "up"],
@@ -31,7 +30,6 @@ export const BUTTONS: [index: number, action: Action][] = [
   [15, "right"],
   [0, "select"],
   [1, "back"],
-  [9, "menu"],
 ];
 
 const DIRECTIONS = new Set<Action>(["up", "down", "left", "right"]);
