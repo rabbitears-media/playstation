@@ -207,8 +207,10 @@ export function homeSections(home: Schemas["Home"]): HomeSection[] {
     // A kind a newer server adds is left out.
     if (!Object.hasOwn(ROW_LABELS, row.kind)) return [];
     const key = `${row.kind}-${row.occasion?.id ?? i}`;
+    // An entry of a kind a newer server adds is left out.
+    const entries = row.entries.filter((e) => e.item ?? e.video ?? e.station);
     if (row.kind === "continue_watching") {
-      const [first, ...also] = row.entries;
+      const [first, ...also] = entries;
       const hero = first && heroOf(first);
       if (!hero && !also.length) return [];
       return [
@@ -223,14 +225,14 @@ export function homeSections(home: Schemas["Home"]): HomeSection[] {
       ];
     }
     // Stations do not play on this client yet.
-    if (!row.entries.length || row.kind === "on_now") return [];
+    if (!entries.length || row.kind === "on_now") return [];
     const wide = row.kind === "next_up" || row.kind === "new_videos";
     return [
       {
         key,
         kind: row.kind,
         title: rowName(row),
-        tiles: row.entries.map((e) => entryTile(e, { wide })),
+        tiles: entries.map((e) => entryTile(e, { wide })),
         wide,
       },
     ];

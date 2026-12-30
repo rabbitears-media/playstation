@@ -178,6 +178,21 @@ describe("homeSections", () => {
       home.rows[1].kind,
     ]);
   });
+
+  it("leaves out entries of a kind a newer server adds, the hero's too", () => {
+    const unknown = {} as Schemas["HomeEntry"];
+    const rows = homeSections({
+      rows: [
+        { kind: "continue_watching", entries: [unknown, { item: MOVIE }, unknown] },
+        { kind: "next_up", entries: [unknown, { item: EPISODE }, unknown] },
+        { kind: "recently_added", entries: [unknown] },
+      ],
+    });
+    expect(rows.map((s) => s.kind)).toEqual(["continue_watching", "next_up"]);
+    expect(rows[0].hero?.id).toBe(MOVIE.id);
+    expect(rows[0].tiles).toEqual([]);
+    expect(rows[1].tiles.map((t) => t.id)).toEqual([EPISODE.id]);
+  });
 });
 
 describe("an entry of a playlist or collection", () => {
