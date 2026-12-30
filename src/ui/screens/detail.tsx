@@ -24,7 +24,7 @@ import { resumeOrStart, type PlayIntent } from "../../app/play-key";
 import { stateStep } from "../../app/watch-mark";
 import { focusFirst } from "../focus";
 import { useModel, useModelState } from "../model-context";
-import { useNav, type Params } from "../nav";
+import { useNav, useShown, type Params } from "../nav";
 import { Art, Bar, TileRow, usePlayer, usePlayKey } from "../tiles";
 import { WatchMark } from "../watch-mark";
 import "./detail.css";
@@ -76,6 +76,7 @@ export function Detail({ params }: { params: Params }) {
   const query = useQuery({
     queryKey: ["detail", params.id, profileId],
     queryFn: () => readDetail(model.viewer, params.id),
+    enabled: useShown(),
   });
   return (
     <Screen testid="detail" query={query} missing="This isn’t available.">
@@ -174,6 +175,7 @@ export function Season({ params }: { params: Params }) {
   const query = useQuery({
     queryKey: ["season", params.id, profileId],
     queryFn: () => readSeason(model.viewer, params.id),
+    enabled: useShown(),
   });
   return (
     <Screen testid="season" query={query} missing="This season isn’t available.">

@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { focusFirst } from "./focus";
 import { useAction } from "./input";
 import { useModel, useModelState } from "./model-context";
-import { NavProvider, useNav } from "./nav";
+import { NavProvider, Shown, useNav } from "./nav";
 import { ROUTES, TABS } from "./routes";
 
 export function Shell() {
@@ -23,6 +23,8 @@ function Stack() {
   const { profileId } = useModelState();
   const nav = useNav();
   const [tab, setTab] = useState(TABS[0].key);
+  const top = nav.stack[nav.stack.length - 1];
+  const shown = !top;
   useAction((a) => {
     if (a !== "back") return false;
     if (!nav.pop()) model.switchProfile();
@@ -34,11 +36,11 @@ function Stack() {
       paged((offset) =>
         ok(model.api.GET("/libraries", { params: { query: { limit: 200, offset } } })),
       ),
+    enabled: shown,
   });
   const kinds = new Set<string>((libraries.data ?? []).map((l) => l.kind));
   const tabs = TABS.filter((t) => !t.library || kinds.has(t.library));
   const current = TABS.find((t) => t.key === tab)!;
-  const top = nav.stack[nav.stack.length - 1];
   const Pushed = top && ROUTES[top.name];
   // Focus lands on the screen once it has something to focus.
   useEffect(() => {
@@ -63,10 +65,12 @@ function Stack() {
           ))}
         </nav>
         <main className="tab-content">
-          <current.screen
-            key={current.key}
-            params={current.library ? { kind: current.library } : {}}
-          />
+          <Shown value={shown}>
+            <current.screen
+              key={current.key}
+              params={current.library ? { kind: current.library } : {}}
+            />
+          </Shown>
         </main>
       </div>
       {Pushed && <Pushed key={nav.stack.length} params={top.params} />}

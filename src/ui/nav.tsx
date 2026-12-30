@@ -30,6 +30,18 @@ export interface Nav {
 }
 
 const NavContext = createContext<Nav | null>(null);
+const ShownContext = createContext(true);
+
+/** Provides whether the screens inside show. */
+export const Shown = ShownContext.Provider;
+
+/**
+ * False while the screen is covered: its queries wait, so focus, reconnecting and invalidation
+ * read nothing for it, and read once what went stale as it shows again.
+ */
+export function useShown(): boolean {
+  return useContext(ShownContext);
+}
 
 export function useNav(): Nav {
   const n = useContext(NavContext);

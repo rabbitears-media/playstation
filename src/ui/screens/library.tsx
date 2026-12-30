@@ -3,17 +3,19 @@ import { TRY_AGAIN } from "@rabbit-ears/core/copy";
 import { useQuery } from "@tanstack/react-query";
 import { libraryTiles, readLibrary, type LibraryKind } from "../../app/library";
 import { useModel, useModelState } from "../model-context";
-import type { Params } from "../nav";
-import { TileGrid, useFreshOnReturn } from "../tiles";
+import { useShown, type Params } from "../nav";
+import { TileGrid } from "../tiles";
 import "./library.css";
 
 export function Library({ params }: { params: Params }) {
   const model = useModel();
   const { profileId } = useModelState();
   const kind = params.kind as LibraryKind;
-  const key = ["library", kind, profileId];
-  const library = useQuery({ queryKey: key, queryFn: () => readLibrary(model.viewer, kind) });
-  useFreshOnReturn(key);
+  const library = useQuery({
+    queryKey: ["library", kind, profileId],
+    queryFn: () => readLibrary(model.viewer, kind),
+    enabled: useShown(),
+  });
   const tiles = library.data ? libraryTiles(library.data) : [];
   return (
     <div className="library" data-testid="library" data-scroll>

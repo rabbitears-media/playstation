@@ -1,5 +1,5 @@
 // Home: the server's rows for the profile in its order, Continue watching's first title as the
-// hero. Fetched again on coming back from a pushed screen, as watching moves the rows.
+// hero.
 import { CONTINUE_WATCHING, TRY_AGAIN } from "@rabbit-ears/core/copy";
 import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
@@ -8,16 +8,18 @@ import { playerParams } from "../../app/play-key";
 import { useAction } from "../input";
 import { useModel, useModelState } from "../model-context";
 import type { Params } from "../nav";
-import { useNav } from "../nav";
-import { Art, Bar, TileRow, useFreshOnReturn, usePlayer, usePlayKey } from "../tiles";
+import { useNav, useShown } from "../nav";
+import { Art, Bar, TileRow, usePlayer, usePlayKey } from "../tiles";
 import "./home.css";
 
 export function Home(_: { params: Params }) {
   const model = useModel();
   const { profileId } = useModelState();
-  const key = ["home", profileId];
-  const home = useQuery({ queryKey: key, queryFn: () => readHome(model.viewer) });
-  useFreshOnReturn(key);
+  const home = useQuery({
+    queryKey: ["home", profileId],
+    queryFn: () => readHome(model.viewer),
+    enabled: useShown(),
+  });
   const root = useRef<HTMLDivElement>(null);
   // Down from the tab bar lands on the hero's Resume, which sits off to the left of the bar.
   useAction((a) => {

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { search, UNAVAILABLE } from "../../app/search";
 import { Keyboard } from "../keyboard";
 import { useModel, useModelState } from "../model-context";
-import type { Params } from "../nav";
+import { useShown, type Params } from "../nav";
 import { TileGrid } from "../tiles";
 import "./search.css";
 
@@ -15,6 +15,7 @@ export function Search(_: { params: Params }) {
   const { profileId } = useModelState();
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
+  const shown = useShown();
   useEffect(() => {
     const timer = setTimeout(() => setQ(text.trim()), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
@@ -22,7 +23,7 @@ export function Search(_: { params: Params }) {
   const found = useQuery({
     queryKey: ["search", profileId, q],
     queryFn: () => search(model.viewer, q),
-    enabled: !!q,
+    enabled: !!q && shown,
   });
   return (
     <div className="search" data-testid="search">

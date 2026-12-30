@@ -111,30 +111,6 @@ export function usePlayKey<T extends Element>(fn: (() => void) | undefined) {
   return ref;
 }
 
-/** Calls fn each time the screens pushed over this one are all popped again. */
-export function useOnReturn(fn: () => void) {
-  const depth = useNav().stack.length;
-  const mine = useRef(depth);
-  const deepest = useRef(depth);
-  const fnRef = useRef(fn);
-  useEffect(() => {
-    fnRef.current = fn;
-  });
-  useEffect(() => {
-    if (depth > deepest.current) deepest.current = depth;
-    else if (depth === mine.current && deepest.current > depth) {
-      deepest.current = depth;
-      fnRef.current();
-    }
-  }, [depth]);
-}
-
-/** Refetches the queries under key on returning to the screen, as from the player. */
-export function useFreshOnReturn(key: unknown[]) {
-  const qc = useQueryClient();
-  useOnReturn(() => void qc.invalidateQueries({ queryKey: key }));
-}
-
 /**
  * lazy loads the image only once it is near the nearest [data-scroll] container's view, or the
  * window's; everywhere without IntersectionObserver, at once.
