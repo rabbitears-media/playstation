@@ -85,19 +85,31 @@ export async function decoder(env: Env): Promise<Schemas["DecoderCapabilities"]>
   const found = new Map<string, Schemas["VideoDecoder"]>();
   const hdrDisplay = env.matches("(dynamic-range: high)");
   const { decodingInfo } = env;
-  for (const p of PROBES) {
-    const contentType = `video/mp4; codecs="${p.cs}"`;
-    if (!decodes(env, contentType)) continue;
-    let software = false;
-    for (const [w, h] of decodingInfo ? SIZES : [PLAIN.size]) {
-      const info = decodingInfo
-        ? await decodingInfo({
-            type: env.isTypeSupported ? "media-source" : "file",
-            video: { contentType, width: w, height: h, bitrate: 20_000_000, framerate: 60 },
-          }).catch(() => undefined)
-        : PLAIN;
-      // Largest size first: the first hit in hardware, and in software, is this profile's ceiling there.
-      if (!info?.supported || (software && !info.powerEfficient)) continue;
+  // Each profile's sizes in turn, the profiles at once; merged below in PROBES order.
+  const hits = await Promise.all(
+    PROBES.map(async (p) => {
+      const out: { w: number; h: number; info: DecodeResult }[] = [];
+      const contentType = `video/mp4; codecs="${p.cs}"`;
+      if (!decodes(env, contentType)) return out;
+      let software = false;
+      for (const [w, h] of decodingInfo ? SIZES : [PLAIN.size]) {
+        const info = decodingInfo
+          ? await decodingInfo({
+              type: env.isTypeSupported ? "media-source" : "file",
+              video: { contentType, width: w, height: h, bitrate: 20_000_000, framerate: 60 },
+            }).catch(() => undefined)
+          : PLAIN;
+        // Largest size first: the first hit in hardware, and in software, is this profile's ceiling there.
+        if (!info?.supported || (software && !info.powerEfficient)) continue;
+        out.push({ w, h, info });
+        if (info.powerEfficient) break;
+        software = true;
+      }
+      return out;
+    }),
+  );
+  PROBES.forEach((p, k) =>
+    hits[k].forEach(({ w, h, info }) => {
       const key = `${p.codec} ${info.powerEfficient}`;
       const d = found.get(key) ?? {
         codec: p.codec,
@@ -120,10 +132,8 @@ export async function decoder(env: Env): Promise<Schemas["DecoderCapabilities"]>
       if (p.depth >= 10 && hdrDisplay && !d.hdrFormats!.includes("hdr10"))
         d.hdrFormats!.push("hdr10");
       found.set(key, d);
-      if (info.powerEfficient) break;
-      software = true;
-    }
-  }
+    }),
+  );
   // Baseline and Constrained Baseline share a probe, so the profile set is deduplicated.
   const videoCodecs = [...found.values()].map((d) => ({
     ...d,

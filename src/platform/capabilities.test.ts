@@ -93,6 +93,26 @@ describe("decoder group", () => {
     expect(native.protocols).toEqual(["http", "hls"]);
   });
 
+  it("probes the codec profiles concurrently", async () => {
+    const asked: string[] = [];
+    let answer!: () => void;
+    const held = new Promise<void>((r) => (answer = r));
+    const d = decoder(
+      env({
+        isTypeSupported: () => true,
+        decodingInfo: async (cfg) => {
+          asked.push(cfg.video!.contentType);
+          await held;
+          return { supported: true, powerEfficient: true, smooth: true };
+        },
+      }),
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toHaveLength(9);
+    answer();
+    expect((await d).videoCodecs.map((c) => c.codec)).toEqual(["h264", "hevc", "vp9", "av1"]);
+  });
+
   it("takes a decoder with no hardware signal as 1080p at 30 fps in software", async () => {
     const d = await decoder(env({ decodingInfo: undefined }));
     expect(d.videoCodecs).toEqual([
