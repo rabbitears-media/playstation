@@ -22,18 +22,24 @@ function listen(fn: (a: Action) => void): () => void {
     fn(a);
   };
   window.addEventListener("keydown", onKey);
-  // Gamepads are sampled once a frame; one with the standard mapping counts.
+  // A gamepad with the standard mapping is sampled once a frame while one is connected; the
+  // first frame without one stops the loop, and a connection starts it again.
   const read = gamepadReader();
+  const standard = () => navigator.getGamepads?.().find((p) => p?.mapping === "standard");
   let frame = 0;
   const poll = () => {
-    const pads = navigator.getGamepads?.() ?? [];
-    const pad = pads.find((p) => p?.mapping === "standard");
+    const pad = standard();
+    frame = pad ? requestAnimationFrame(poll) : 0;
     if (pad) read((i) => !!pad.buttons[i]?.pressed, performance.now()).forEach(fn);
-    frame = requestAnimationFrame(poll);
   };
-  frame = requestAnimationFrame(poll);
+  const start = () => {
+    if (!frame && standard()) frame = requestAnimationFrame(poll);
+  };
+  start();
+  window.addEventListener("gamepadconnected", start);
   return () => {
     window.removeEventListener("keydown", onKey);
+    window.removeEventListener("gamepadconnected", start);
     cancelAnimationFrame(frame);
   };
 }
