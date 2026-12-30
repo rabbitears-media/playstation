@@ -10,17 +10,27 @@ import { useShown, type Params } from "../nav";
 import { progressQuery, statesQuery, TileGrid } from "../tiles";
 import "./search.css";
 
+/** The typed text, its entry box and the keyboard; reports the query once typing pauses. */
+function Entry({ onQuery }: { onQuery: (q: string) => void }) {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => onQuery(text.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [text, onQuery]);
+  return (
+    <div className="search-entry">
+      <div className="entry">{text || <span className="placeholder">Movies and shows</span>}</div>
+      <Keyboard value={text} onChange={setText} label="Search" />
+    </div>
+  );
+}
+
 export function Search(_: { params: Params }) {
   const model = useModel();
   const { profileId } = useModelState();
-  const [text, setText] = useState("");
   const [q, setQ] = useState("");
   const shown = useShown();
   const queries = useQueryClient();
-  useEffect(() => {
-    const timer = setTimeout(() => setQ(text.trim()), SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [text]);
   const found = useQuery({
     queryKey: ["search", profileId, q],
     // The marks the tabs read, reused while fresh.
@@ -33,10 +43,7 @@ export function Search(_: { params: Params }) {
   });
   return (
     <div className="search" data-testid="search">
-      <div className="search-entry">
-        <div className="entry">{text || <span className="placeholder">Movies and shows</span>}</div>
-        <Keyboard value={text} onChange={setText} label="Search" />
-      </div>
+      <Entry onQuery={setQ} />
       <div className="search-results" aria-live="polite" data-scroll>
         {!q ? null : found.isPending ? (
           <p className="note">Searching…</p>
