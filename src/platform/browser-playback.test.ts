@@ -69,6 +69,24 @@ describe("browser playback", () => {
     ]);
   });
 
+  it("reads the audio channels once a launch", async () => {
+    let opened = 0;
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        destination = { maxChannelCount: 6 };
+        constructor() {
+          opened++;
+        }
+        close = async () => {};
+      },
+    );
+    const p = browserPlayback();
+    expect((await p.snapshot(BASE)).audioRoute.channels).toBe(6);
+    expect((await p.snapshot(BASE)).audioRoute.channels).toBe(6);
+    expect(opened).toBe(1);
+  });
+
   it("lets go of a played file's resource on release", () => {
     const video = document.createElement("video");
     const srcAtLoad: (string | null)[] = [];

@@ -8,7 +8,18 @@ import type { Playback } from "./platform";
 
 type NavConn = { type?: string; saveData?: boolean };
 
-export function browserEnv(base: string, lib: typeof Hls): Env {
+function audioChannels() {
+  try {
+    const ctx = new AudioContext();
+    const n = ctx.destination.maxChannelCount;
+    void ctx.close();
+    return n || 2;
+  } catch {
+    return 2;
+  }
+}
+
+export function browserEnv(base: string, lib: typeof Hls, channels: number): Env {
   const video = document.createElement("video");
   const MS = globalThis.MediaSource as typeof MediaSource | undefined;
   const caps = navigator.mediaCapabilities as MediaCapabilities | undefined;
@@ -22,27 +33,20 @@ export function browserEnv(base: string, lib: typeof Hls): Env {
     matches: (q) => window.matchMedia(q).matches,
     connection: (navigator as unknown as { connection?: NavConn }).connection,
     hostname: new URL(base).hostname,
-    audioChannels: () => {
-      try {
-        const ctx = new AudioContext();
-        const n = ctx.destination.maxChannelCount;
-        void ctx.close();
-        return n || 2;
-      } catch {
-        return 2;
-      }
-    },
+    audioChannels: () => channels,
   };
 }
 
 export function browserPlayback(): Playback {
-  // Group A and hls.js's light build are read once per launch.
+  // Group A, hls.js's light build and the channel count are read once per launch.
   let probe: ReturnType<typeof decoder> | undefined;
   let lib: typeof Hls | undefined;
+  let channels: number | undefined;
   return {
     snapshot: async (base) => {
       lib ??= (await import("hls.js/light")).default;
-      const env = browserEnv(base, lib);
+      channels ??= audioChannels();
+      const env = browserEnv(base, lib, channels);
       probe ??= decoder(env);
       return snapshot(env, probe);
     },
