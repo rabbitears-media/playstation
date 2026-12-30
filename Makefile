@@ -20,13 +20,13 @@ deps: ## Install npm packages from the lockfile, the core package among them
 
 core: ## Depend on server release VERSION: its core package, spec, watch-step and possessive cases (make core VERSION=0.61.1)
 	@[ -n "$(VERSION)" ] || { echo "usage: make core VERSION=<server version>" >&2; exit 64; }
-	timeout 300 $(NPM) install --no-audit --no-fund --save-exact "@rabbit-ears/core@$(CORE_URL)"
 	timeout 120 curl --fail --silent --show-error --location --output openapi.yaml.new \
 		"$(SERVER_RAW)/server/api/openapi.yaml"
 	timeout 60 curl --fail --silent --show-error --location --output test/resources/watch-step.json.new \
 		"$(SERVER_RAW)/fixtures/watch-step.json"
 	timeout 60 curl --fail --silent --show-error --location --output test/resources/possessive.json.new \
 		"$(SERVER_RAW)/fixtures/possessive.json"
+	timeout 300 $(NPM) install --no-audit --no-fund --save-exact "@rabbit-ears/core@$(CORE_URL)"
 	mv openapi.yaml.new openapi.yaml
 	mv test/resources/watch-step.json.new test/resources/watch-step.json
 	mv test/resources/possessive.json.new test/resources/possessive.json
