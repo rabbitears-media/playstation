@@ -6,8 +6,8 @@ import {
   findItem,
   oneShowProgress,
   playTarget,
-  seasonsOf,
   seasonStep,
+  showSeasons,
   title,
   watchState,
   watchStates,
@@ -27,9 +27,8 @@ export type Page =
       item: Item;
       progress: Schemas["ShowProgress"];
       seasons: Item[];
-      /** Each season's episodes, by season. */
-      episodes: Record<string, Item[]>;
-      /** The state of the episode Play plays. */
+      /** The episode Play plays, with its state. */
+      next?: Item;
       state?: WatchState;
     };
 
@@ -39,6 +38,10 @@ export interface SeasonPage {
   episodes: Item[];
   states: Record<string, WatchState>;
 }
+
+/** The episodes of a season the profile may see. */
+const seasonEpisodes = (p: Schemas["ShowProgress"], seasonId: string) =>
+  p.seasonProgress?.find((s) => s.seasonId === seasonId)?.episodes ?? 0;
 
 /** The page of a movie, episode or show; undefined for one the profile cannot see or of another kind. */
 export async function readDetail(ctx: ViewerCtx, id: string): Promise<Page | undefined> {
@@ -53,24 +56,15 @@ export async function readDetail(ctx: ViewerCtx, id: string): Promise<Page | und
     return { kind: "title", item, state, season, show };
   }
   if (item?.kind === "show") {
-    const reading = oneShowProgress(ctx, id);
-    // Only Play's episode's state is read: the one the progress names, read alongside the seasons,
-    // else the first.
-    const [{ seasons, episodes }, progress, next] = await Promise.all([
-      seasonsOf(ctx, id),
-      reading,
-      reading.then((p) => (p.nextEpisodeId ? watchState(ctx, p.nextEpisodeId) : undefined)),
-    ]);
-    const first = seasons.flatMap((s) => episodes.get(s.id) ?? [])[0];
-    const state = progress.nextEpisodeId ? next : first && (await watchState(ctx, first.id));
-    return {
-      kind: "show",
-      item,
-      progress,
-      seasons,
-      episodes: Object.fromEntries(episodes),
-      state,
-    };
+    const [seasons, progress] = await Promise.all([showSeasons(ctx, id), oneShowProgress(ctx, id)]);
+    // Only Play's episode is read: the one the progress names, else, every episode watched, the
+    // first of the first season with episodes to see.
+    const first = seasons.find((s) => seasonEpisodes(progress, s.id));
+    const nextId = progress.nextEpisodeId ?? (first && (await episodesOf(ctx, first.id))[0]?.id);
+    const [next, state] = nextId
+      ? await Promise.all([findItem(ctx, nextId), watchState(ctx, nextId)])
+      : [];
+    return { kind: "show", item, progress, seasons, next, state };
   }
   return undefined;
 }
@@ -90,10 +84,7 @@ export async function readSeason(ctx: ViewerCtx, id: string): Promise<SeasonPage
 /** What the page's Play/Resume plays, with the episode it plays for a show; none when nothing. */
 export function pagePlay(p: Page): { intent: PlayIntent; episode?: Item } | undefined {
   if (p.kind === "title") return { intent: resumeOrStart(p.item.id, p.state) };
-  const all = p.seasons.flatMap((s) => p.episodes[s.id] ?? []);
-  const id = p.progress.nextEpisodeId ?? all[0]?.id;
-  if (!id) return undefined;
-  return { intent: resumeOrStart(id, p.state), episode: all.find((e) => e.id === id) };
+  return p.next && { intent: resumeOrStart(p.next.id, p.state), episode: p.next };
 }
 
 /** What the season page's Play/Resume plays: core's playTarget among its episodes. */
@@ -131,17 +122,14 @@ export const pagePlayer = (intent: PlayIntent, params: Params) => {
 
 /** A show page's seasons as tiles, each opening its season's page. */
 export function seasonTiles(p: Extract<Page, { kind: "show" }>, params: Params): TileData[] {
-  return p.seasons.map((s) => {
-    const eps = p.episodes[s.id] ?? [];
-    return {
-      id: s.id,
-      title: seasonTitle(s),
-      line: seasonSub(s, eps.length, p.item.metadata?.runtimeMinutes, eps[0]),
-      art: s.posterUrl,
-      step: seasonStep(p.progress, s.id),
-      open: { name: "season", params: onward(params, s.id) },
-      play: { id: s.id, kind: "season" },
-      alone: params.alone === "1",
-    };
-  });
+  return p.seasons.map((s) => ({
+    id: s.id,
+    title: seasonTitle(s),
+    line: seasonSub(s, seasonEpisodes(p.progress, s.id), p.item.metadata?.runtimeMinutes),
+    art: s.posterUrl,
+    step: seasonStep(p.progress, s.id),
+    open: { name: "season", params: onward(params, s.id) },
+    play: { id: s.id, kind: "season" },
+    alone: params.alone === "1",
+  }));
 }

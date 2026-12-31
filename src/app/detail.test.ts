@@ -45,7 +45,12 @@ const state = (itemId: string, positionMs: number, watched = false): WatchState 
 });
 
 const show = item(SHOW, "show");
-const season = item(SEASON, "season", { seasonNumber: 1, parentId: SHOW, showId: SHOW });
+const season = item(SEASON, "season", {
+  seasonNumber: 1,
+  parentId: SHOW,
+  showId: SHOW,
+  firstEpisodeYear: 2019,
+});
 const episodes = [E1, E2, E3].map((id, n) =>
   item(id, "episode", { seasonNumber: 1, episodeNumber: n + 1, parentId: SEASON, showId: SHOW }),
 );
@@ -70,6 +75,15 @@ function viewer(states: WatchState[], next?: string) {
     unwatched: 3 - states.filter((w) => w.watched).length,
     inProgress: states.some((w) => w.positionMs > 0),
     nextEpisodeId: next,
+    seasonProgress: [
+      {
+        seasonId: SEASON,
+        episodes: 3,
+        unwatched: 3 - states.filter((w) => w.watched).length,
+        inProgress: states.some((w) => w.positionMs > 0),
+        watchStep: 0,
+      },
+    ],
   };
   const answer = (path: string, q: URLSearchParams): unknown => {
     const own = path.match(/^\/items\/(.+)$/);
@@ -303,6 +317,18 @@ describe("a show's page", () => {
     const page = await readDetail(viewer([state(E1, 0, true)]), SHOW);
     expect(statesAsked()).toEqual([`/profiles/${P}/watch-state/${E1}`]);
     expect(pagePlay(page!)?.intent).toEqual({ id: E1, from: "start" });
+  });
+
+  it("lists only its seasons while its progress names the episode Play plays", async () => {
+    asked.length = 0;
+    await readDetail(viewer([state(E1, 0, true)], E2), SHOW);
+    expect(asked.filter((p) => p === "/items")).toHaveLength(1);
+  });
+
+  it("counts a season's episodes by its progress and takes its year from the season", async () => {
+    const page = await readDetail(viewer([]), SHOW);
+    if (page?.kind !== "show") throw new Error("not a show's page");
+    expect(seasonTiles(page, { id: SHOW })[0].line).toBe("3 episodes · 2019");
   });
 });
 
