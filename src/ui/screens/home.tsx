@@ -34,7 +34,7 @@ export function Home(_: { params: Params }) {
     <div className="home" data-testid="home" ref={root} data-scroll>
       {home.isPending ? (
         <p className="note">Loading…</p>
-      ) : home.isError ? (
+      ) : home.isLoadingError ? (
         <>
           <p className="note">Home isn’t available right now.</p>
           <button className="button retry" data-focusable onClick={() => home.refetch()}>

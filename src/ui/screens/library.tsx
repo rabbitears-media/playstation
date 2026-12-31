@@ -32,13 +32,13 @@ export function Library({ params }: { params: Params }) {
     <div className="library" data-testid="library" data-scroll>
       {reads.some((r) => r.isPending) ? (
         <p className="note">Loading…</p>
-      ) : reads.some((r) => r.isError) ? (
+      ) : reads.some((r) => r.isLoadingError) ? (
         <>
           <p className="note">{kind === "tv" ? "TV" : "Movies"} isn’t available right now.</p>
           <button
             className="button retry"
             data-focusable
-            onClick={() => reads.forEach((r) => r.isError && r.refetch())}
+            onClick={() => reads.forEach((r) => r.isLoadingError && r.refetch())}
           >
             {TRY_AGAIN}
           </button>

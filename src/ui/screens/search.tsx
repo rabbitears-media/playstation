@@ -47,7 +47,7 @@ export function Search(_: { params: Params }) {
       <div className="search-results" aria-live="polite" data-scroll>
         {!q ? null : found.isPending ? (
           <p className="note">Searching…</p>
-        ) : found.isError ? (
+        ) : found.isLoadingError ? (
           <p className="note">{UNAVAILABLE}</p>
         ) : !found.data.length ? (
           <p className="note">{`Nothing matches “${q}”.`}</p>

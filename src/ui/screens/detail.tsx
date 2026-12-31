@@ -49,12 +49,12 @@ function Screen<T>(p: {
   useEffect(() => {
     const el = root.current;
     if (el && !el.contains(document.activeElement)) focusFirst(el);
-  }, [shown, p.query.isError]);
+  }, [shown, p.query.isLoadingError]);
   return (
     <div className="screen detail" data-layer data-testid={p.testid} ref={root}>
       {p.query.isPending ? (
         <p className="note">Loading…</p>
-      ) : p.query.isError ? (
+      ) : p.query.isLoadingError ? (
         <>
           <p className="note">Couldn’t load it.</p>
           <button className="button retry" data-focusable onClick={() => p.query.refetch()}>

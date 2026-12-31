@@ -1,10 +1,10 @@
 // The shell over a fake server: what the screens read as others cover them and pop off them.
 import type { Schemas } from "@rabbit-ears/core";
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PATIENCE } from "../app/mismatch";
-import { ADULT, FakeServer, json, none, testModel } from "../app/test-server";
+import { ADULT, failure, FakeServer, json, none, testModel } from "../app/test-server";
 import type { Action, Input } from "../platform/platform";
 import { InputProvider } from "./input";
 import { ModelContext } from "./model-context";
@@ -263,6 +263,89 @@ describe("a tab left while it loads", () => {
     expect(listing.signal.aborted).toBe(false);
     fireEvent.click(screen.getByTestId("tab-home"));
     expect(listing.signal.aborted).toBe(true);
+  });
+});
+
+const down = () => failure(503, "unavailable", "Down.");
+
+/** Reads everything shown again, as a return to the network does. */
+const refetch = async (queries: QueryClient) => {
+  await act(() => queries.invalidateQueries());
+  await settle();
+};
+
+describe("a read that fails after the screen loaded", () => {
+  it("keeps Home's rows", async () => {
+    const server = browsing().on(
+      HOME,
+      { rows: [{ kind: "continue_watching", entries: [{ item: movie, watchState: state }] }] },
+      down(),
+    );
+    const { queries } = showShell(server, 0);
+    await screen.findByText("Details");
+    await refetch(queries);
+    expect(count(server, HOME)).toBe(2);
+    expect(screen.getByText("Details")).toBeTruthy();
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+
+  it("keeps a library's grid", async () => {
+    const server = movies().on(TITLES, { items: [movie] }, down());
+    const { queries } = showShell(server, 0);
+    fireEvent.click(await screen.findByTestId("tab-movies"));
+    await screen.findByTestId(`tile-${MOVIE}`);
+    await refetch(queries);
+    expect(count(server, TITLES)).toBe(2);
+    expect(screen.getByTestId(`tile-${MOVIE}`)).toBeTruthy();
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+
+  it("keeps Search's results", async () => {
+    const server = movies().on(
+      "GET /search",
+      {
+        movies: [movie],
+        shows: [],
+        episodes: [],
+        people: [],
+        artists: [],
+        albums: [],
+        songs: [],
+        channels: [],
+        videos: [],
+      },
+      down(),
+    );
+    const { queries } = showShell(server, 0);
+    fireEvent.click(await screen.findByTestId("tab-search"));
+    for (const c of "ar") fireEvent.click(document.querySelector(`[data-key="${c}"]`)!);
+    await screen.findByTestId(`tile-${MOVIE}`);
+    await refetch(queries);
+    expect(count(server, "GET /search")).toBe(2);
+    expect(screen.getByTestId(`tile-${MOVIE}`)).toBeTruthy();
+  });
+
+  it("keeps a page", async () => {
+    const server = browsing().on(ITEM, movie, down());
+    const { queries } = showShell(server, 0);
+    fireEvent.click(await screen.findByText("Details"));
+    const page = within(await screen.findByTestId("detail"));
+    await page.findByText("Resume");
+    await refetch(queries);
+    expect(count(server, ITEM)).toBe(2);
+    expect(page.getByText("Resume")).toBeTruthy();
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+});
+
+describe("a read that fails as the screen first loads", () => {
+  it("shows the error view, and a library's Try again reads only what failed", async () => {
+    const server = movies().on(TITLES, down(), { items: [movie] });
+    showShell(server, 0);
+    fireEvent.click(await screen.findByTestId("tab-movies"));
+    fireEvent.click(await screen.findByText("Try again"));
+    await screen.findByTestId(`tile-${MOVIE}`);
+    expect([count(server, TITLES), count(server, STATES)]).toEqual([2, 1]);
   });
 });
 
