@@ -2,17 +2,11 @@
 import { stepLabel, type WatchStep } from "@rabbit-ears/core/watched";
 import { markOf } from "../app/watch-mark";
 
-export function WatchMark({
-  step,
-  className = "watch-mark",
-}: {
-  step?: WatchStep;
-  className?: string;
-}) {
+export function WatchMark({ step }: { step?: WatchStep }) {
   const mark = markOf(step);
   if (!mark || step === undefined) return null;
   return (
-    <svg className={className} viewBox="0 0 24 24" role="img" aria-label={stepLabel(step)}>
+    <svg className="watch-mark" viewBox="0 0 24 24" role="img" aria-label={stepLabel(step)}>
       {mark.kind === "dot" ? (
         <circle cx="12" cy="12" r="10" fill="currentColor" />
       ) : (
