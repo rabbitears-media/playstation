@@ -7,7 +7,7 @@ import { search, UNAVAILABLE } from "../../app/search";
 import { Keyboard } from "../keyboard";
 import { useModel, useModelState } from "../model-context";
 import { useShown, type Params } from "../nav";
-import { progressQuery, statesQuery, TileGrid } from "../tiles";
+import { filtersWatching, progressQuery, statesQuery, TileGrid } from "../tiles";
 import "./search.css";
 
 /** The typed text, its entry box and the keyboard; reports the query once typing pauses. */
@@ -33,12 +33,19 @@ export function Search(_: { params: Params }) {
   const queries = useQueryClient();
   const found = useQuery({
     queryKey: ["search", profileId, q],
-    // The marks the tabs read, reused while fresh.
+    // A server that filters marks reads only the hits'; any other the marks the tabs read, reused
+    // while fresh.
     queryFn: ({ signal }) =>
-      search(model.viewerFor(signal), q, {
-        states: () => queries.fetchQuery(statesQuery(model, profileId)),
-        progress: () => queries.fetchQuery(progressQuery(model, profileId)),
-      }),
+      search(
+        model.viewerFor(signal),
+        q,
+        filtersWatching(model)
+          ? undefined
+          : {
+              states: () => queries.fetchQuery(statesQuery(model, profileId)),
+              progress: () => queries.fetchQuery(progressQuery(model, profileId)),
+            },
+      ),
     enabled: !!q && shown,
   });
   return (

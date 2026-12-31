@@ -3,7 +3,7 @@ import { SEARCH_DEBOUNCE_MS } from "@rabbit-ears/core/copy";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ADULT, FakeServer, testModel } from "../../app/test-server";
+import { ADULT, FakeServer, health, testModel } from "../../app/test-server";
 import { ModelContext } from "../model-context";
 import { NavProvider } from "../nav";
 import { Search } from "./search";
@@ -30,7 +30,7 @@ const movie: Schemas["Item"] = {
   modifiedAt: AT,
 };
 
-function show() {
+function show(serverHealth = health) {
   const server = new FakeServer()
     .on("GET /search", {
       movies: [movie],
@@ -44,7 +44,7 @@ function show() {
       videos: [],
     })
     .on(`GET /profiles/${ADULT}/watch-state`, { items: [] });
-  const model = testModel(server, "token");
+  const model = testModel(server, "token", undefined, serverHealth);
   model.chooseProfile(ADULT);
   render(
     <ModelContext.Provider value={model}>
@@ -79,5 +79,14 @@ describe("Search", () => {
     await settle(SEARCH_DEBOUNCE_MS + 100);
     expect(await screen.findByTestId(`tile-${MOVIE}`)).toBeTruthy();
     expect(server.keys().filter((k) => k === "GET /search")).toHaveLength(1);
+  });
+
+  it("reads only its hits' states from a server that filters them", async () => {
+    const server = show({ ...health, features: ["watch-state-filters"] });
+    type("a");
+    await settle(SEARCH_DEBOUNCE_MS + 100);
+    await screen.findByTestId(`tile-${MOVIE}`);
+    const states = server.sent.filter((s) => s.key === `GET /profiles/${ADULT}/watch-state`);
+    expect(states.map((s) => s.query.getAll("itemIds"))).toEqual([[MOVIE]]);
   });
 });

@@ -49,24 +49,29 @@ export function searchSections(r: Schemas["SearchResult"], marks: Marks) {
   return sections.filter((s) => s.tiles.length);
 }
 
-/** How the hits' marks are read, each only when a hit needs it. */
+/** How the hits' marks are read, each only when a hit needs it, for the ids of the hits it marks. */
 export interface MarkReads {
-  states(): Promise<Record<string, Schemas["WatchState"]>>;
-  progress(): Promise<Record<string, Schemas["ShowProgress"]>>;
+  states(itemIds: string[]): Promise<Record<string, Schemas["WatchState"]>>;
+  progress(showIds: string[]): Promise<Record<string, Schemas["ShowProgress"]>>;
 }
 
 /** The matches for the typed text q, trimmed; none for empty text. */
 export async function search(
   ctx: ViewerCtx,
   q: string,
-  marks: MarkReads = { states: () => readStates(ctx), progress: () => readProgress(ctx) },
+  marks: MarkReads = {
+    states: (itemIds) => readStates(ctx, { itemIds }),
+    progress: (showIds) => readProgress(ctx, showIds),
+  },
 ): Promise<SearchSection[]> {
   const text = q.trim().slice(0, QUERY_MAX);
   if (!text) return [];
   const r = await ok(ctx.api.GET("/search", { params: { query: { q: text, limit: LIMIT } } }));
   const [states, progress] = await Promise.all([
-    r.movies.length || r.episodes.length ? marks.states() : undefined,
-    r.shows.length ? marks.progress() : undefined,
+    r.movies.length || r.episodes.length
+      ? marks.states([...r.movies, ...r.episodes].map((i) => i.id))
+      : undefined,
+    r.shows.length ? marks.progress(r.shows.map((i) => i.id)) : undefined,
   ]);
   return searchSections(r, { progress, states });
 }

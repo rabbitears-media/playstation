@@ -60,8 +60,9 @@ export const readTitles = (ctx: ViewerCtx, kind: LibraryKind) =>
 export const readStates = async (ctx: ViewerCtx, query?: Parameters<typeof watchStates>[1]) =>
   Object.fromEntries(await watchStates(ctx, query));
 
-/** The profile's progress through every show it sees. */
-export const readProgress = async (ctx: ViewerCtx) => Object.fromEntries(await showProgress(ctx));
+/** The profile's progress through every show it sees, or through showIds where the server filters. */
+export const readProgress = async (ctx: ViewerCtx, showIds?: string[]) =>
+  Object.fromEntries(await showProgress(ctx, { showIds }));
 
 /** A title's step and fraction: a show's by its progress, anything else's by its state. */
 export function markerFor({ progress, states }: Marks) {

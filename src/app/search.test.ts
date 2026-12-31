@@ -36,7 +36,7 @@ const result: Schemas["SearchResult"] = {
 };
 
 /** A viewer whose server answers search, watch states and show progress; the requests made land in asked. */
-function viewer() {
+function viewer(features?: string[]) {
   const asked: string[] = [];
   const answers: Record<string, unknown> = {
     "/search": result,
@@ -76,7 +76,11 @@ function viewer() {
     });
   };
   return {
-    ctx: { api: createApi({ baseUrl: "http://server/api/v2", fetch }), profile: { id: P } },
+    ctx: {
+      api: createApi({ baseUrl: "http://server/api/v2", fetch }),
+      profile: { id: P },
+      health: { features },
+    },
     asked,
   };
 }
@@ -91,6 +95,17 @@ describe("search", () => {
       ["TV", [EPISODE, SHOW]],
     ]);
     expect(sections[1].tiles.map((t) => t.step)).toEqual([10, 0]);
+  });
+
+  it("reads only the hits' states and progress from a server that filters them", async () => {
+    const { ctx, asked } = viewer(["watch-state-filters"]);
+    const [, tv] = await search(ctx, "a");
+    const queries = asked.slice(1).map((a) => decodeURIComponent(a));
+    expect(queries).toEqual([
+      `/profiles/${P}/watch-state?itemIds=${MOVIE}&itemIds=${EPISODE}&limit=200&offset=0`,
+      `/profiles/${P}/show-progress?showIds=${SHOW}&limit=200&offset=0`,
+    ]);
+    expect(tv.tiles.map((t) => t.step)).toEqual([10, 0]);
   });
 
   it("says a show's seasons and draws a movie's and an episode's progress, as the tabs do", async () => {
