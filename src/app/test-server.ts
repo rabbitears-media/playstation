@@ -138,9 +138,14 @@ export function testPlatform(fetch: Platform["fetch"]): Platform {
 }
 
 /** A Model connected to server at BASE, signed in with token when one is given. */
-export function testModel(server: FakeServer, token?: string, signedInAs?: Schemas["Me"]): Model {
+export function testModel(
+  server: FakeServer,
+  token?: string,
+  signedInAs?: Schemas["Me"],
+  serverHealth = health,
+): Model {
   const model = new Model(testPlatform(server.fetch));
-  model.connect({ base: BASE, health });
+  model.connect({ base: BASE, health: serverHealth });
   if (token) model.signedIn({ token, me: signedInAs ?? me([account(ADULT, "Ana")]) });
   return model;
 }

@@ -14,6 +14,7 @@ import {
   type FocusEvent,
   type RefObject,
 } from "react";
+import { hasFeature } from "../app/features";
 import { readProgress, readStates, type TileData } from "../app/library";
 import type { Model } from "../app/model";
 import { playRoute } from "../app/play-key";
@@ -31,13 +32,27 @@ import "./tiles.css";
  */
 export const WHOLE_SET_STALE_MS = 5 * 60_000;
 
-/** Every watch state of the profile, marking the Movies tab and Search. */
+/** Whether the server reads watch states and show progress by kind or id, as the marks need. */
+export const filtersWatching = (model: Model) =>
+  hasFeature(model.getState().server?.health, "watch-state-filters");
+
+/** Every watch state of the profile, marking Search and, for a server that filters none, Movies. */
 export const statesQuery = (model: Model, profileId: string | undefined) =>
   queryOptions({
     queryKey: ["watch-states", profileId],
     queryFn: ({ signal }) => readStates(model.viewerFor(signal)),
     staleTime: WHOLE_SET_STALE_MS,
   });
+
+/** The movies' watch states, marking the Movies tab: all of them from a server that filters none. */
+export const movieStatesQuery = (model: Model, profileId: string | undefined) =>
+  filtersWatching(model)
+    ? queryOptions({
+        queryKey: ["watch-states", profileId, "movie"],
+        queryFn: ({ signal }) => readStates(model.viewerFor(signal), { kind: "movie" }),
+        staleTime: WHOLE_SET_STALE_MS,
+      })
+    : statesQuery(model, profileId);
 
 /** The profile's progress through every show, marking the TV tab and Search. */
 export const progressQuery = (model: Model, profileId: string | undefined) =>

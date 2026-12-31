@@ -101,6 +101,7 @@ export class Model {
     return {
       api: this.apiFor(this.state.server.base, signal),
       profile: { id: this.state.profileId },
+      health: this.state.server.health,
     };
   }
 

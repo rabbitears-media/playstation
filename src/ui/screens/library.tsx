@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { libraryTiles, readTitles, type LibraryKind } from "../../app/library";
 import { useModel, useModelState } from "../model-context";
 import { useShown, type Params } from "../nav";
-import { progressQuery, statesQuery, TileGrid, WHOLE_SET_STALE_MS } from "../tiles";
+import { movieStatesQuery, progressQuery, TileGrid, WHOLE_SET_STALE_MS } from "../tiles";
 import "./library.css";
 
 export function Library({ params }: { params: Params }) {
@@ -21,7 +21,7 @@ export function Library({ params }: { params: Params }) {
     enabled: shown,
   });
   const progress = useQuery({ ...progressQuery(model, profileId), enabled: shown && tv });
-  const states = useQuery({ ...statesQuery(model, profileId), enabled: shown && !tv });
+  const states = useQuery({ ...movieStatesQuery(model, profileId), enabled: shown && !tv });
   const reads = [titles, tv ? progress : states];
   const tiles = useMemo(
     () =>

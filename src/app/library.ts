@@ -53,8 +53,12 @@ export interface Marks {
 export const readTitles = (ctx: ViewerCtx, kind: LibraryKind) =>
   items(ctx.api, { kind: kind === "tv" ? "show" : "movie", sort: "added" });
 
-/** Every watch state of the profile. */
-export const readStates = async (ctx: ViewerCtx) => Object.fromEntries(await watchStates(ctx));
+/**
+ * The watch states of the profile, or only query's where the server filters them; a server that
+ * doesn't answers every one, which marks by id all the same.
+ */
+export const readStates = async (ctx: ViewerCtx, query?: Parameters<typeof watchStates>[1]) =>
+  Object.fromEntries(await watchStates(ctx, query));
 
 /** The profile's progress through every show it sees. */
 export const readProgress = async (ctx: ViewerCtx) => Object.fromEntries(await showProgress(ctx));

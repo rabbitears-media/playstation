@@ -4,7 +4,7 @@ import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PATIENCE } from "../app/mismatch";
-import { ADULT, failure, FakeServer, json, none, testModel } from "../app/test-server";
+import { ADULT, failure, FakeServer, health, json, none, testModel } from "../app/test-server";
 import type { Action, Input } from "../platform/platform";
 import { InputProvider } from "./input";
 import { ModelContext } from "./model-context";
@@ -42,8 +42,8 @@ const browsing = () =>
     .on(`GET /profiles/${ADULT}/watch-state/${MOVIE}`, state);
 
 /** The shell browsing as the adult; queries go stale after staleTime, as the app's do. */
-function showShell(server: FakeServer, staleTime: number) {
-  const model = testModel(server, "token");
+function showShell(server: FakeServer, staleTime: number, serverHealth = health) {
+  const model = testModel(server, "token", undefined, serverHealth);
   model.chooseProfile(ADULT);
   model.platform.playback = { snapshot: async () => ({}) as never, load: () => () => {} };
   let listener: ((a: Action) => void) | undefined;
@@ -214,6 +214,17 @@ describe("the Movies tab", () => {
     await screen.findByTestId(`tile-${MOVIE}`);
     expect(await visit(4)).toEqual([1, 1]);
     expect(await visit(2)).toEqual([2, 2]);
+  });
+});
+
+describe("the Movies tab on a server that filters watch states", () => {
+  it("reads only the movies' states", async () => {
+    const server = movies();
+    showShell(server, 30_000, { ...health, features: ["watch-state-filters"] });
+    fireEvent.click(await screen.findByTestId("tab-movies"));
+    await screen.findByTestId(`tile-${MOVIE}`);
+    const states = server.sent.filter((s) => s.key === STATES);
+    expect(states.map((s) => s.query.get("kind"))).toEqual(["movie"]);
   });
 });
 
