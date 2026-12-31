@@ -217,6 +217,26 @@ describe("the Movies tab", () => {
   });
 });
 
+describe("the tab bar", () => {
+  it("takes back focus lost in a tab on that tab, which stays", async () => {
+    // Every element has a size, so focus can find it.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 10, 10));
+    const { send } = showShell(movies(), 30_000);
+    fireEvent.click(await screen.findByTestId("tab-movies"));
+    (await screen.findByTestId(`tile-${MOVIE}`)).focus();
+    act(() => (document.activeElement as HTMLElement).blur());
+    send("down");
+    expect(document.activeElement).toBe(screen.getByTestId("tab-movies"));
+    expect(screen.getByTestId("library")).toBeTruthy();
+  });
+
+  it("keeps the library tabs when the libraries can't be read", async () => {
+    showShell(browsing().on(LIBRARIES, failure(500, "internal", "down")), 30_000);
+    await waitFor(() => expect(screen.getByTestId("tab-movies")).toBeTruthy());
+    expect(screen.getByTestId("tab-tv")).toBeTruthy();
+  });
+});
+
 describe("Search", () => {
   it("marks its hits from the marks already read, for every query", async () => {
     const server = movies().on("GET /search", {

@@ -43,7 +43,8 @@ function Stack() {
     enabled: shown,
   });
   const kinds = new Set<string>((libraries.data ?? []).map((l) => l.kind));
-  const tabs = TABS.filter((t) => !t.library || kinds.has(t.library));
+  // Unread libraries leave their tabs in, whose own reads then say what failed.
+  const tabs = TABS.filter((t) => !t.library || libraries.isLoadingError || kinds.has(t.library));
   const current = TABS.find((t) => t.key === tab)!;
   // Focus lands on the screen once it has something to focus.
   useEffect(() => {
@@ -60,6 +61,8 @@ function Stack() {
               data-focusable
               data-testid={`tab-${t.key}`}
               aria-current={t.key === tab ? "page" : undefined}
+              // Focus lost in a tab comes back to its tab, not to the first, which would switch.
+              data-autofocus={t.key === tab || undefined}
               onFocus={() => setTab(t.key)}
               onClick={() => setTab(t.key)}
             >
