@@ -8,7 +8,7 @@ export const APP_VERSION: string =
 export const CLIENT_NAME = "playstation";
 
 /** The server API this build is written against: the core package's version, which a unit test holds it to. */
-export const API_VERSION = "0.61.1";
+export const API_VERSION = "0.63.0";
 
 /**
  * The oldest server this build supports: the release whose skip segments the player reads, and the

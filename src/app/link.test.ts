@@ -177,7 +177,7 @@ describe("runLink", () => {
     expect(states.at(-1)).toEqual({
       kind: "failed",
       message:
-        "This app and the server don’t match. media.example.com runs Rabbit Ears 0.99.0; this app was built for 0.61.1. Update whichever is older.",
+        "This app and the server don’t match. media.example.com runs Rabbit Ears 0.99.0; this app was built for 0.63.0. Update whichever is older.",
     });
   });
 

@@ -68,7 +68,7 @@ export class FakeServer {
 
 export const health: Schemas["Health"] = {
   status: "ok",
-  version: "0.61.1",
+  version: "0.63.0",
   setupRequired: false,
   passwordReset: false,
   serverName: "Home Media",

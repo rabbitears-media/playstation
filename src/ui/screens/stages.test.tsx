@@ -429,7 +429,7 @@ describe("Who", () => {
     expect(await screen.findByText("This app and the server don’t match")).toBeTruthy();
     expect(
       screen.getByText(
-        "media.example.com runs Rabbit Ears 0.99.0; this app was built for 0.61.1. Update whichever is older.",
+        "media.example.com runs Rabbit Ears 0.99.0; this app was built for 0.63.0. Update whichever is older.",
       ),
     ).toBeTruthy();
     fireEvent.click(screen.getByText("Sign out"));

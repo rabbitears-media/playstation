@@ -76,7 +76,7 @@ describe("openWho", () => {
 });
 
 describe("openWho across versions", () => {
-  const read = (answer: unknown, healthAnswer: unknown = healthAt("0.61.1")) => {
+  const read = (answer: unknown, healthAnswer: unknown = healthAt("0.63.0")) => {
     const server = new FakeServer()
       .on("POST /me/lock", none())
       .on("GET /me", answer)
@@ -130,14 +130,14 @@ describe("openWho across versions", () => {
   it("says the app and server don't match when a server not too old answers what can't be used", async () => {
     const noName = me([{ ...account(ADULT, "Ana"), name: undefined as unknown as string }]);
     for (const [answer, version] of [
-      [noName, "0.61.1"],
+      [noName, "0.63.0"],
       [failure(404, "not_found", "No such route."), "0.99.0"],
       [noName, "0.60.0"],
     ] as const) {
       const { model } = read(answer, healthAt(version));
       const e = await openWho(model).catch((x: unknown) => x);
       expect((e as Error).message).toBe(
-        `This app and the server don’t match. media.example.com runs Rabbit Ears ${version}; this app was built for 0.61.1. Update whichever is older.`,
+        `This app and the server don’t match. media.example.com runs Rabbit Ears ${version}; this app was built for 0.63.0. Update whichever is older.`,
       );
     }
   });
@@ -147,7 +147,7 @@ describe("openWho across versions", () => {
       const { model } = read(notJson(), h);
       const e = await openWho(model).catch((x: unknown) => x);
       expect((e as Error).message).toBe(
-        "This app and the server don’t match. media.example.com runs a Rabbit Ears this app can’t read; this app was built for 0.61.1. Update whichever is older.",
+        "This app and the server don’t match. media.example.com runs a Rabbit Ears this app can’t read; this app was built for 0.63.0. Update whichever is older.",
       );
     }
   });
